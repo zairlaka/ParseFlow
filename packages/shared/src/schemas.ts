@@ -209,11 +209,9 @@ export type AiSettings = z.infer<typeof AiSettingsSchema>;
 export const SettingsViewSchema = z.object({
   storageProvider: z.enum(['local', 's3']),
   ai: AiSettingsSchema,
-  /** True when the server has ADMIN_API_TOKEN set, which allows AI settings to be changed. */
   /** True when the server has a Gemini key. The key itself is never sent. */
   aiConfigured: z.boolean(),
   aiUnavailableReason: z.string().nullable(),
-  aiEditable: z.boolean(),
   ocr: z.object({
     provider: z.string(),
     model: z.string(),

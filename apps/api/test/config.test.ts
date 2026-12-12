@@ -29,10 +29,6 @@ describe('configuration validation', () => {
     ).toThrow(/must be set together/);
   });
 
-  it('requires an admin token in production', () => {
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/ADMIN_API_TOKEN/);
-  });
-
   it('keeps AI disabled with a reason when enabled without a key', () => {
     const cfg = loadConfig({ ...base, AI_ENABLED: 'true' });
     expect(cfg.ai.enabledByEnv).toBe(true);

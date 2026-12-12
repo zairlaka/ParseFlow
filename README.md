@@ -131,7 +131,6 @@ Everything is set in `.env` (git-ignored). `.env.example` lists every variable w
 | `FRONTEND_URL` | Origin the API accepts in CORS. Must match the web app's address. |
 | `REDIS_URL` | Empty: sequential in-process processing. Set: a BullMQ queue, drained by `npm run worker`. |
 | `AI_ENABLED`, `AI_MODE`, `GEMINI_API_KEY` | Optional AI. Leave `AI_ENABLED=false` to run rules only. The key stays on the server. |
-| `ADMIN_API_TOKEN` | Needed to change global AI settings. Create one with `openssl rand -hex 32`. |
 | `STORAGE_PROVIDER` | `local` (default) or `s3`. |
 | `MAX_UPLOAD_MB`, `MAX_FILES_PER_UPLOAD` | Upload limits enforced by the server. |
 
@@ -148,7 +147,7 @@ Secrets never reach the browser. Only `NEXT_PUBLIC_API_URL` is public.
 
 ### Access control
 
-This version has demonstration-grade access control. A request with `Authorization: Bearer <ADMIN_API_TOKEN>` acts as an administrator. Other requests act as a reviewer, and the `X-User-Email` header names the reviewer. Treat it as a placeholder for real sign-in before exposing the app outside a trusted network.
+This version has no sign-in. Every request acts as a reviewer, and the `X-User-Email` header names that reviewer. Anyone who can reach the API can change project data and the AI settings, so treat it as a placeholder for real sign-in before exposing the app outside a trusted network.
 
 ## Troubleshooting
 

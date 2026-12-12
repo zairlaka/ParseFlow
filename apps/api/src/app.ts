@@ -54,7 +54,7 @@ export function createApp(deps: AppDeps): Express {
     res.json({ status: 'ok' });
   });
 
-  app.use(principalMiddleware({ db: services.db, ...(config.adminToken ? { adminToken: config.adminToken } : {}) }));
+  app.use(principalMiddleware({ db: services.db }));
 
   // Sensitive endpoints get a stricter per-IP limit.
   const sensitiveLimiter = rateLimit({

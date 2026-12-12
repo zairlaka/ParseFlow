@@ -80,17 +80,16 @@ Open http://localhost:3000.
 3. Wait until no document is `queued` or `processing`.
 4. Open **Review findings**. You should see the findings listed in `samples/README.md`.
 
-The same steps from the command line, with the admin token from `ADMIN_API_TOKEN` (see `docs/API.md`):
+The same steps from the command line (see `docs/API.md`):
 
 ```bash
-TOKEN=your-admin-token
 PID=$(curl -s -X POST http://localhost:4000/api/projects \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' \
   -d '{"name":"Harbourview Commercial Tower","projectNumber":"HCT-2026-014"}' \
   | node -p 'JSON.parse(require("fs").readFileSync(0)).data.id')
 
 curl -s -X POST "http://localhost:4000/api/projects/$PID/documents" \
-  -H "Authorization: Bearer $TOKEN" \
+  \
   -F "files=@samples/documents/construction_contract.pdf" \
   -F "files=@samples/documents/purchase_order.pdf"
 

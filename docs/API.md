@@ -6,8 +6,8 @@ Base URL: `http://localhost:4000` locally. All routes are under `/api` except `/
 
 - **Success:** `{ "data": ... }`. Upload responses also carry `"summary": { "accepted", "total" }`. An upload returns 201 when at least one file is accepted, and 422 when none are.
 - **Error:** `{ "error": { "code": "...", "message": "...", "details?": ... } }` with the matching HTTP status. Validation failures return 422 with the failing fields in `details`.
-- **Auth:** `Authorization: Bearer <ADMIN_API_TOKEN>` acts as an administrator. Any other request acts as a reviewer, and `X-User-Email` can name that reviewer.
-- **Roles:** reads are open to every caller. Project, document and review changes need `ADMIN` or `REVIEWER`. `PATCH /api/settings/ai` needs `ADMIN`.
+- **Auth:** there is no sign-in yet. Every request acts as a reviewer, and `X-User-Email` can name that reviewer.
+- **Roles:** reads and changes are open to every caller, who acts as a reviewer. Replace this with real sign-in before exposing the API outside a trusted network.
 - **Limits:** JSON bodies up to 64 KB. Uploads are capped by `MAX_UPLOAD_MB` per file and `MAX_FILES_PER_UPLOAD` per request. The API answers with rate-limit headers and a 429 when `RATE_LIMIT_PER_MINUTE` is exceeded.
 
 > In this version, anonymous requests count as reviewers. Anyone who can reach the API can change data, so run it on a trusted network or behind real authentication.
@@ -42,13 +42,12 @@ Base URL: `http://localhost:4000` locally. All routes are under `/api` except `/
 Create a project and upload two files:
 
 ```bash
-TOKEN=your-admin-token
 curl -s -X POST http://localhost:4000/api/projects \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Content-Type: application/json' \
   -d '{"name":"Harbourview Commercial Tower","projectNumber":"HCT-2026-014"}'
 
 curl -s -X POST http://localhost:4000/api/projects/PROJECT_ID/documents \
-  -H "Authorization: Bearer $TOKEN" \
+  \
   -F "files=@samples/documents/construction_contract.pdf" \
   -F "files=@samples/documents/purchase_order.pdf"
 ```

@@ -42,7 +42,7 @@ npm run db:migrate          # applies migrations against DATABASE_URL
 npm run start -w @parseflow/api
 ```
 
-Set `NODE_ENV=production`, `PORT` (the host usually provides it), `DATABASE_URL`, `FRONTEND_URL`, `ADMIN_API_TOKEN` (generate with `openssl rand -hex 32`), and the storage and AI settings you need. Keep `.env` out of the image; set variables in the host's dashboard.
+Set `NODE_ENV=production`, `PORT` (the host usually provides it), `DATABASE_URL`, `FRONTEND_URL`, and the storage and AI settings you need. Keep `.env` out of the image; set variables in the host's dashboard.
 
 Check that the API answers at `/health` before you point the web app at it.
 
@@ -102,7 +102,6 @@ Block public access on the bucket. Originals are served through the API, not thr
 
 ## Checklist before going live
 
-- [ ] `ADMIN_API_TOKEN` is set to a random value and is not the example value.
 - [ ] `FRONTEND_URL` matches the web app's address exactly.
 - [ ] `AI_ENABLED` is `false` until you have a server-side key and have read the AI section of the design document.
 - [ ] Migrations have been applied to the production database.

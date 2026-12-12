@@ -10,14 +10,11 @@ import type { DocumentPipeline } from '../../src/modules/pipeline/document-pipel
 export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://localhost:5432/parseflow_test';
 
-export const TEST_ADMIN_TOKEN = 'test-admin-token-not-a-secret';
-
 /** Builds a configuration for tests. Never reads a real Gemini key or AWS credential. */
 export function testConfig(overrides: Partial<Record<string, string>> = {}): AppConfig {
   return loadConfig({
     NODE_ENV: 'test',
     DATABASE_URL: TEST_DATABASE_URL,
-    ADMIN_API_TOKEN: TEST_ADMIN_TOKEN,
     LOCAL_STORAGE_PATH: './test/.tmp-uploads',
     LOG_LEVEL: 'silent',
     RATE_LIMIT_PER_MINUTE: '10000',

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestApp, resetDatabase, TEST_ADMIN_TOKEN, type TestApp } from './helpers/testApp.js';
+import { createTestApp, resetDatabase, type TestApp } from './helpers/testApp.js';
 import { minimalPdf } from './helpers/fixtures.js';
 
 const SAMPLES = fileURLToPath(new URL('../../../samples/documents/', import.meta.url));
@@ -25,7 +25,6 @@ describe('document preview', () => {
   async function upload(filename: string, body: Buffer, contentType: string): Promise<string> {
     const res = await request(t.app)
       .post(`/api/projects/${projectId}/documents`)
-      .set('Authorization', `Bearer ${TEST_ADMIN_TOKEN}`)
       .attach('files', body, { filename, contentType })
       .expect(201);
     return res.body.data[0].document.id as string;

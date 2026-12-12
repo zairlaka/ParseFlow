@@ -1,7 +1,6 @@
 // Authentication-ready principal model.
 //
 // This demo does not implement user login. Instead:
-//  - `Authorization: Bearer <ADMIN_API_TOKEN>` identifies an administrator (needed for global settings).
 //  - `X-User-Email` selects a seeded user (reviewer role unless the row says otherwise).
 //  - Otherwise the caller is an anonymous demo reviewer.
 // Every authorization decision goes through AccessPolicy, so replacing this with
@@ -13,7 +12,7 @@ export interface Principal {
   /** Database user id when the caller maps to a user row. */
   userId: string | null;
   role: UserRole;
-  /** Non-secret label used in audit events, e.g. "user:<uuid>", "admin-token", "demo-reviewer". */
+  /** Non-secret label used in audit events, e.g. "user:<uuid>", "demo-reviewer". */
   label: string;
 }
 

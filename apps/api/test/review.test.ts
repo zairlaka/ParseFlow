@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest';
-import { createTestApp, resetDatabase, TEST_ADMIN_TOKEN, type TestApp } from './helpers/testApp.js';
+import { createTestApp, resetDatabase, type TestApp } from './helpers/testApp.js';
 import { silentLogger } from '../src/common/logger.js';
 import { createAuditService } from '../src/modules/audit/audit.service.js';
 import { createConflictsService } from '../src/modules/conflicts/conflicts.service.js';
@@ -13,7 +13,7 @@ describe('review, corrections and exports', () => {
   let contractId: string;
   let changeId: string;
   let flagId: string;
-  const admin = { Authorization: `Bearer ${TEST_ADMIN_TOKEN}` };
+  const admin = {};
 
   beforeAll(() => {
     t = createTestApp();

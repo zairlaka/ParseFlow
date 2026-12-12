@@ -12,9 +12,6 @@ interface Props {
   settings: SettingsView;
 }
 
-export const READ_ONLY_MESSAGE =
-  'These settings are read-only on this server. Set ADMIN_API_TOKEN in the server environment and restart the API to allow changes.';
-
 export function AiSettingsForm({ settings }: Props) {
   const queryClient = useQueryClient();
   // Without a key the switch is off, whatever was stored, and it cannot be turned on.
@@ -24,7 +21,6 @@ export function AiSettingsForm({ settings }: Props) {
   const [fallbackOnTimeout, setFallbackOnTimeout] = useState(settings.ai.fallbackOnTimeout);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
-  const editable = settings.aiEditable;
 
   const save = useMutation({
     mutationFn: (patch: AiSettingsPatch) => updateAiSettings(patch),
@@ -55,11 +51,6 @@ export function AiSettingsForm({ settings }: Props) {
             {settings.aiUnavailableReason ?? 'No Gemini API key is set on the server, so AI extraction cannot run.'}
           </p>
         )}
-        {!editable && (
-          <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
-            {READ_ONLY_MESSAGE}
-          </p>
-        )}
 
         <form
           className="space-y-6"
@@ -74,7 +65,7 @@ export function AiSettingsForm({ settings }: Props) {
               type="checkbox"
               className="mt-1"
               checked={keyAvailable && enabled}
-              disabled={!editable || !keyAvailable || save.isPending}
+              disabled={!keyAvailable || save.isPending}
               onChange={(e) => {
                 setEnabled(e.target.checked);
               }}
@@ -85,7 +76,7 @@ export function AiSettingsForm({ settings }: Props) {
             </span>
           </label>
 
-          <fieldset className="space-y-2" disabled={!editable || save.isPending}>
+          <fieldset className="space-y-2" disabled={save.isPending}>
             <legend className="text-sm font-medium">Mode</legend>
             {(
               [
@@ -118,7 +109,7 @@ export function AiSettingsForm({ settings }: Props) {
               type="checkbox"
               className="mt-1"
               checked={fallbackOnTimeout}
-              disabled={!editable || save.isPending}
+              disabled={save.isPending}
               onChange={(e) => {
                 setFallbackOnTimeout(e.target.checked);
               }}
@@ -139,7 +130,7 @@ export function AiSettingsForm({ settings }: Props) {
             </p>
           )}
 
-          <Button type="submit" disabled={!editable || save.isPending}>
+          <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save AI settings'}
           </Button>
         </form>

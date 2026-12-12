@@ -3,14 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsView } from '@parseflow/shared';
-import { AiSettingsForm, READ_ONLY_MESSAGE } from './ai-settings-form';
+import { AiSettingsForm } from './ai-settings-form';
 
 const settings: SettingsView = {
   storageProvider: 'local',
   ai: { enabled: false, mode: 'disabled', model: 'gemini-2.5-flash', fallbackOnTimeout: true },
   aiConfigured: true,
   aiUnavailableReason: null,
-  aiEditable: true,
   ocr: { provider: 'liteparse', model: 'tesseract', backend: 'tesseract', ocrEnabled: true },
   processing: { mode: 'sequential', maxFileSizeMb: 25, maxFilesPerUpload: 10 },
 };
@@ -21,8 +20,6 @@ const noKey: SettingsView = {
   aiUnavailableReason: 'No Gemini API key is set on the server (GEMINI_API_KEY), so AI extraction cannot run.',
   ai: { ...settings.ai, enabled: true, mode: 'fallback' },
 };
-
-const readOnly: SettingsView = { ...settings, aiEditable: false };
 
 function renderForm(settings: SettingsView) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -53,8 +50,7 @@ describe('AiSettingsForm', () => {
 
     expect(screen.getByRole('checkbox', { name: /use ai extraction/i })).toBeEnabled();
     expect(screen.getByRole('radio', { name: /fallback/i })).toBeEnabled();
-    expect(screen.queryByText(READ_ONLY_MESSAGE)).not.toBeInTheDocument();
-
+  
     await user.click(screen.getByRole('checkbox', { name: /use ai extraction/i }));
     await user.click(screen.getByRole('radio', { name: /fallback/i }));
     await user.click(screen.getByRole('button', { name: /save ai settings/i }));
@@ -79,12 +75,11 @@ describe('AiSettingsForm', () => {
     expect(screen.getByRole('status')).toHaveTextContent('No Gemini API key');
   });
 
-  it('shows the settings as read-only, with the reason, when the server has no admin token', () => {
-    renderForm(readOnly);
-    expect(screen.getByRole('status')).toHaveTextContent(READ_ONLY_MESSAGE);
-    expect(screen.getByRole('radio', { name: /fallback/i })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: /use ai extraction/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /save ai settings/i })).toBeDisabled();
+  it('lets the reviewer change the mode whenever a key is set, with no separate admin setup', () => {
+    renderForm(settings);
+    expect(screen.getByRole('radio', { name: /fallback/i })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: /use ai extraction/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /save ai settings/i })).toBeEnabled();
   });
 
   it('shows the server refusal when a change is not allowed', async () => {

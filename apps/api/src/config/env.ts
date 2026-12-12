@@ -50,7 +50,6 @@ const EnvSchema = z
 
     REDIS_URL: optionalString,
 
-    ADMIN_API_TOKEN: optionalString,
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(60),
   })
   .superRefine((env, ctx) => {
@@ -68,9 +67,6 @@ const EnvSchema = z
         path: ['AWS_SECRET_ACCESS_KEY'],
         message: 'AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together (or both omitted to use the default AWS credential chain)',
       });
-    }
-    if (env.NODE_ENV === 'production' && !env.ADMIN_API_TOKEN) {
-      ctx.addIssue({ code: 'custom', path: ['ADMIN_API_TOKEN'], message: 'Required in production' });
     }
   });
 
@@ -97,7 +93,6 @@ export interface AppConfig {
   };
   ocr: { provider: 'liteparse' | 'basic' | 'none'; model: 'ocria-nano' | 'tesseract'; enabled: boolean };
   redisUrl?: string;
-  adminToken?: string;
   rateLimitPerMinute: number;
 }
 
@@ -149,7 +144,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     ocr: { provider: env.OCR_PROVIDER, model: env.OCR_MODEL, enabled: env.OCR_ENABLED },
     ...(env.REDIS_URL ? { redisUrl: env.REDIS_URL } : {}),
-    ...(env.ADMIN_API_TOKEN ? { adminToken: env.ADMIN_API_TOKEN } : {}),
     rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
   };
 }
