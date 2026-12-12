@@ -6,7 +6,7 @@ import type { AuditService } from '../audit/audit.service.js';
 import { validateValue } from '../validation/validators.js';
 import { parseDate, parseMoney, parseNumber, parsePercent, parseQuantityWithUnit } from '../extraction/normalizers.js';
 import { valueTypeOf } from '../conflicts/conflicts.service.js';
-import type { FieldValueType, ResolveFlag } from '@parseflow/shared';
+import type { ChangeFlagStatus, FieldValueType, ResolveFlag } from '@parseflow/shared';
 
 /** Flag as the API returns it. Matches ReviewFlagSchema in @parseflow/shared. */
 export interface FlagDto {
@@ -55,7 +55,7 @@ export interface NoteDto {
 }
 
 export interface FlagFilters {
-  status?: 'open' | 'resolved';
+  status?: 'open' | 'deferred' | 'resolved';
   severity?: string;
   type?: string;
   documentId?: string;
@@ -65,6 +65,7 @@ export interface ReviewService {
   listFlags(p: Principal, projectId: string, filters: FlagFilters): Promise<FlagDto[]>;
   getFlag(p: Principal, projectId: string, flagId: string): Promise<FlagDto & { notes: NoteDto[] }>;
   resolveFlag(p: Principal, projectId: string, flagId: string, input: ResolveFlag): Promise<FlagDto>;
+  changeStatus(p: Principal, projectId: string, flagId: string, input: ChangeFlagStatus): Promise<FlagDto>;
   addNote(p: Principal, projectId: string, flagId: string, body: string): Promise<NoteDto>;
   listFields(p: Principal, projectId: string, documentId?: string): Promise<FieldDto[]>;
   activity(p: Principal, projectId: string): Promise<{ id: string; actor: string; action: string; entityType: string; entityId: string | null; metadata: unknown; createdAt: string }[]>;
@@ -209,6 +210,38 @@ export function createReviewService(deps: { db: Db; audit: AuditService }): Revi
         entityType: 'review_flag',
         entityId: flagId,
         metadata: { type: flag.type, correctionApplied: correctionCreated },
+      });
+      return toFlagDto(updated);
+    },
+
+    async changeStatus(p, projectId, flagId, input) {
+      AccessPolicy.assertCanReview(p);
+      const flag = await assertFlag(projectId, flagId);
+      if (flag.status === input.status) {
+        throw errors.conflict(`This finding is already ${input.status}.`);
+      }
+      // Deferring is for an open finding. A resolved one is reopened first, which keeps its history clear.
+      if (input.status === 'deferred' && flag.status !== 'open') {
+        throw errors.conflict('Only an open finding can be deferred. Reopen it first.');
+      }
+      const reopening = input.status === 'open';
+      const updated = await db.reviewFlag.update({
+        where: { id: flagId },
+        data: {
+          status: input.status,
+          ...(reopening ? { resolvedAt: null, resolvedById: null } : {}),
+        },
+        include: flagInclude,
+      });
+      // The reason is kept as a note, so the history of the finding reads on its own.
+      await db.reviewNote.create({ data: { flagId, body: `${flag.status} → ${input.status}: ${input.note}`, authorId: p.userId } });
+      await audit.record({
+        projectId,
+        principal: p,
+        action: 'flag.status_changed',
+        entityType: 'review_flag',
+        entityId: flagId,
+        metadata: { from: flag.status, to: input.status },
       });
       return toFlagDto(updated);
     },

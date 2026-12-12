@@ -218,6 +218,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
           requested: r.requestedCount,
           accepted: r.acceptedCount,
           rejected: r.rejectedCount,
+          requestedFields: Array.isArray(r.requestedFields) ? (r.requestedFields as string[]) : null,
           createdAt: r.createdAt.toISOString(),
         });
       }

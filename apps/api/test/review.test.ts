@@ -198,4 +198,36 @@ describe('review, corrections and exports', () => {
     expect(cleared.body.data.aiMode).toBeNull();
     await request(t.app).patch(base()).set(admin).send({ aiMode: 'turbo' }).expect(422);
   });
+
+  it('defers an open finding with a reason, and reopens it, keeping each change in the notes and audit', async () => {
+    const deferred = await request(t.app).post(`${base()}/flags/${flagId}/status`).send({ status: 'deferred', note: 'Waiting for the signed contract' }).expect(200);
+    expect(deferred.body.data.status).toBe('deferred');
+
+    const list = (await request(t.app).get(`${base()}/flags?status=deferred`).expect(200)).body as { data: { id: string }[] };
+    expect(list.data.map((f) => f.id)).toContain(flagId);
+
+    await request(t.app).post(`${base()}/flags/${flagId}/status`).send({ status: 'open', note: 'The signed contract arrived' }).expect(200);
+    const notes = await t.db.reviewNote.findMany({ where: { flagId }, orderBy: { createdAt: 'asc' } });
+    expect(notes.map((n) => n.body)).toEqual([
+      'open → deferred: Waiting for the signed contract',
+      'deferred → open: The signed contract arrived',
+    ]);
+    const events = await t.db.auditEvent.findMany({ where: { action: 'flag.status_changed' } });
+    expect(events).toHaveLength(2);
+  });
+
+  it('refuses a change without a reason, and refuses to defer a finding that is not open', async () => {
+    await request(t.app).post(`${base()}/flags/${flagId}/status`).send({ status: 'deferred', note: 'x' }).expect(422);
+
+    await request(t.app).post(`${base()}/flags/${flagId}/resolve`).send({ note: 'Checked against the signed contract' }).expect(200);
+    const res = await request(t.app).post(`${base()}/flags/${flagId}/status`).send({ status: 'deferred', note: 'Not needed now' }).expect(409);
+    expect(res.body.error.message).toMatch(/Reopen it first/);
+  });
+
+  it('reopens a resolved finding through the status change, which clears its resolution', async () => {
+    await request(t.app).post(`${base()}/flags/${flagId}/resolve`).send({ note: 'Checked against the signed contract' }).expect(200);
+    const res = await request(t.app).post(`${base()}/flags/${flagId}/status`).send({ status: 'open', note: 'Another look is needed' }).expect(200);
+    expect(res.body.data.status).toBe('open');
+    expect(res.body.data.resolvedAt).toBeNull();
+  });
 });

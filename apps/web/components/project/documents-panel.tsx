@@ -13,6 +13,7 @@ import { activityKey, aiRunsKey, documentFileUrl, documentsKey, fieldsKey, flags
 import { describeAiRun } from '@/lib/ai-run';
 import { DOCUMENT_STATUS_LABEL, DOCUMENT_STATUS_TONE } from '@/lib/labels';
 import { ACCEPTED_EXTENSIONS, splitByExtension, uploadDocuments } from '@/lib/upload';
+import { fieldLabel } from '@parseflow/shared';
 import type { UploadItem } from '@/lib/schemas';
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
   /** Number of rule-based values per document, so the reviewer can compare them with what AI added. */
   ruleValues: Record<string, number>;
   onPreview: (documentId: string) => void;
+  onShowFindings: (documentId: string) => void;
 }
 
 type Outcome = { key: string; text: string; tone: 'success' | 'warning' | 'danger' };
@@ -42,7 +44,7 @@ const OUTCOME_TEXT: Record<Outcome['tone'], string> = {
   danger: 'text-destructive',
 };
 
-export function DocumentsPanel({ projectId, documents, ruleValues, onPreview }: Props) {
+export function DocumentsPanel({ projectId, documents, ruleValues, onPreview, onShowFindings }: Props) {
   const queryClient = useQueryClient();
   const aiRuns = useQuery({ queryKey: aiRunsKey(projectId), queryFn: () => listAiRuns(projectId) });
   const latestRun = new Map((aiRuns.data ?? []).map((r) => [r.documentId, r]));
@@ -223,7 +225,16 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview }: 
                     <TableCell className="max-w-xs text-sm">
                       {(() => {
                         const info = describeAiRun(latestRun.get(d.id), ruleValues[d.id] ?? 0);
-                        return <span className={info.tone === 'warning' ? 'text-warning' : 'text-muted-foreground'}>{info.text}</span>;
+                        const run = latestRun.get(d.id);
+                        const asked = run?.requestedFields ?? [];
+                        return (
+                          <div className="space-y-1">
+                            <span className={info.tone === 'warning' ? 'text-warning' : 'text-muted-foreground'}>{info.text}</span>
+                            {run?.status === 'succeeded' && asked.length > 0 && (
+                              <p className="text-xs text-muted-foreground">Asked for: {asked.map((k) => fieldLabel(k)).join(', ')}</p>
+                            )}
+                          </div>
+                        );
                       })()}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{formatDateTime(d.createdAt)}</TableCell>
@@ -231,6 +242,9 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview }: 
                       <div className="flex justify-end gap-1">
                         <Button variant="outline" size="sm" onClick={() => { onPreview(d.id); }}>
                           View
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => { onShowFindings(d.id); }}>
+                          Findings
                         </Button>
                         <Button asChild variant="ghost" size="sm">
                           <a href={documentFileUrl(projectId, d.id, false)}>Download</a>

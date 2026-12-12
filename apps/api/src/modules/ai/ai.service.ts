@@ -87,6 +87,7 @@ export function createAiEnrichmentService(deps: {
     accepted?: number;
     rejected?: number;
     rejectionReasons?: Record<string, number>;
+    requestedFields?: string[];
     note?: string;
   }): Promise<void> {
     const model = provider?.model ?? (await settings.effectiveAi()).model;
@@ -107,6 +108,7 @@ export function createAiEnrichmentService(deps: {
         acceptedCount: input.accepted ?? null,
         rejectedCount: input.rejected ?? null,
         rejectionReasons: input.rejectionReasons ?? undefined,
+        requestedFields: input.requestedFields ?? undefined,
         note: input.note ?? null,
       },
     });
@@ -120,7 +122,7 @@ export function createAiEnrichmentService(deps: {
       });
       // Every run leaves a row, so a reviewer can see why AI added nothing. The note never includes document text.
       const skip = async (note: string, targets: FieldKey[] = []): Promise<AiEnrichmentResult> => {
-        await logCall({ projectId: doc.projectId, documentId, status: 'skipped', durationMs: 0, requested: targets.length, accepted: 0, rejected: 0, note });
+        await logCall({ projectId: doc.projectId, documentId, status: 'skipped', durationMs: 0, requested: targets.length, requestedFields: targets, accepted: 0, rejected: 0, note });
         return { status: 'skipped', targets, accepted: 0, rejected: 0 };
       };
 
@@ -149,7 +151,7 @@ export function createAiEnrichmentService(deps: {
 
       if (!result.ok) {
         const status = STATUS_FOR[result.errorCode];
-        await logCall({ projectId: doc.projectId, documentId, status, errorCode: result.errorCode, durationMs, requested: targets.length, accepted: 0, rejected: 0, note: 'The model call failed. Rule-based values are unchanged' });
+        await logCall({ projectId: doc.projectId, documentId, status, errorCode: result.errorCode, durationMs, requested: targets.length, requestedFields: targets, accepted: 0, rejected: 0, note: 'The model call failed. Rule-based values are unchanged' });
         logger.warn('ai_extraction_unavailable', { documentId, errorCode: result.errorCode });
         // The deterministic result stands. An AI failure never removes or changes a rule-based value.
         return { status, targets, accepted: 0, rejected: 0 };
@@ -194,7 +196,7 @@ export function createAiEnrichmentService(deps: {
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         durationMs,
-        requested: targets.length,
+        requested: targets.length, requestedFields: targets,
         accepted: verification.accepted.length,
         rejected: verification.rejected.length,
         rejectionReasons: reasons,

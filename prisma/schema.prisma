@@ -72,6 +72,8 @@ enum Severity {
 
 enum FlagStatus {
   open
+  /// Waiting for information from someone outside the review. Still needs attention, but is not an open decision.
+  deferred
   resolved
 }
 
@@ -330,6 +332,8 @@ model AiProcessingLog {
   acceptedCount    Int?
   rejectedCount    Int?
   rejectionReasons Json?
+  /// Field keys the model was asked for. Lets a reviewer see which values were sought.
+  requestedFields  Json?
   /** Plain reason for a skipped run, for example "AI is off". Never document text. */
   note             String?
   createdAt        DateTime     @default(now())

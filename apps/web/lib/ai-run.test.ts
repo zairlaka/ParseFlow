@@ -9,6 +9,7 @@ const run = (over: Partial<AiRun>): AiRun => ({
   requested: 3,
   accepted: 0,
   rejected: 0,
+  requestedFields: null,
   createdAt: '2026-12-12T10:00:00.000Z',
   ...over,
 });

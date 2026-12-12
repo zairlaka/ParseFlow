@@ -52,7 +52,7 @@ export const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const SeveritySchema = z.enum(SEVERITIES);
 export type Severity = z.infer<typeof SeveritySchema>;
 
-export const FLAG_STATUSES = ['open', 'resolved'] as const;
+export const FLAG_STATUSES = ['open', 'deferred', 'resolved'] as const;
 export const FlagStatusSchema = z.enum(FLAG_STATUSES);
 export type FlagStatus = z.infer<typeof FlagStatusSchema>;
 
@@ -123,6 +123,8 @@ export const AiRunSchema = z.object({
   requested: z.number().int().nullable(),
   accepted: z.number().int().nullable(),
   rejected: z.number().int().nullable(),
+  /** Field keys the model was asked for, so the reviewer can see which values were sought. */
+  requestedFields: z.array(z.string()).nullable(),
   createdAt: z.string(),
 });
 export type AiRun = z.infer<typeof AiRunSchema>;
@@ -203,6 +205,16 @@ export const ResolveFlagSchema = z.object({
     .optional(),
 });
 export type ResolveFlag = z.infer<typeof ResolveFlagSchema>;
+
+/**
+ * Moves a finding between the states that are not "resolved": back to open, or to deferred while information is
+ * awaited. Resolving is a decision with its own rules, so it stays on ResolveFlagSchema.
+ */
+export const ChangeFlagStatusSchema = z.object({
+  status: z.enum(['open', 'deferred']),
+  note: z.string().trim().min(3, 'Say why the finding is changing state').max(2000),
+});
+export type ChangeFlagStatus = z.infer<typeof ChangeFlagStatusSchema>;
 
 export const ReviewNoteSchema = z.object({
   body: z.string().trim().min(1, 'Note cannot be empty').max(2000),

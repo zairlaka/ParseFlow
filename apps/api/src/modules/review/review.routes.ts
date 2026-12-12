@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ResolveFlagSchema, ReviewNoteSchema, SeveritySchema, FlagTypeSchema } from '@parseflow/shared';
+import { ChangeFlagStatusSchema, FlagStatusSchema, ResolveFlagSchema, ReviewNoteSchema, SeveritySchema, FlagTypeSchema } from '@parseflow/shared';
 import { parse } from '../../common/http.js';
 import { errors } from '../../common/errors.js';
 import type { ReviewService } from './review.service.js';
@@ -13,7 +13,7 @@ function principalOf(req: { principal?: Principal }): Principal {
 }
 
 const FlagQuerySchema = z.object({
-  status: z.enum(['open', 'resolved']).optional(),
+  status: FlagStatusSchema.optional(),
   severity: SeveritySchema.optional(),
   type: FlagTypeSchema.optional(),
   documentId: z.uuid().optional(),
@@ -37,6 +37,11 @@ export function reviewRouter(deps: { review: ReviewService; exporter: ExportServ
   router.post('/flags/:flagId/resolve', async (req, res) => {
     const input = parse(ResolveFlagSchema, req.body);
     res.json({ data: await deps.review.resolveFlag(principalOf(req), projectOf(req), flagOf(req), input) });
+  });
+
+  router.post('/flags/:flagId/status', async (req, res) => {
+    const input = parse(ChangeFlagStatusSchema, req.body);
+    res.json({ data: await deps.review.changeStatus(principalOf(req), projectOf(req), flagOf(req), input) });
   });
 
   router.post('/flags/:flagId/notes', async (req, res) => {

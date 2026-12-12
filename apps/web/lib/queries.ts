@@ -16,6 +16,7 @@ import {
   NoteSchema,
 } from './schemas';
 import { AiRunSchema, DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
+import type { ChangeFlagStatus, FlagStatus } from '@parseflow/shared';
 
 export const projectsQueryKey = ['projects'] as const;
 export const settingsQueryKey = ['settings'] as const;
@@ -23,7 +24,7 @@ export const projectKey = (id: string) => ['project', id] as const;
 export const documentsKey = (id: string) => ['documents', id] as const;
 export const aiRunsKey = (id: string) => ['ai-runs', id] as const;
 export const fieldsKey = (id: string) => ['fields', id] as const;
-export const flagsKey = (id: string, status?: 'open' | 'resolved') => ['flags', id, status ?? 'all'] as const;
+export const flagsKey = (id: string, status?: FlagStatus, documentId?: string) => ['flags', id, status ?? 'all', documentId ?? 'any'] as const;
 export const flagKey = (id: string, flagId: string) => ['flag', id, flagId] as const;
 export const activityKey = (id: string) => ['activity', id] as const;
 export const pagesKey = (id: string, documentId: string) => ['pages', id, documentId] as const;
@@ -36,8 +37,15 @@ export const getSettings = () => apiRequest('/api/settings', SettingsViewSchema)
 export const listDocuments = (id: string) => apiRequest(`/api/projects/${id}/documents`, DocumentListSchema);
 export const listAiRuns = (id: string) => apiRequest(`/api/projects/${id}/documents/ai-runs`, z.array(AiRunSchema));
 export const listFields = (id: string) => apiRequest(`/api/projects/${id}/fields`, z.array(FieldRowSchema));
-export const listFlags = (id: string, status?: 'open' | 'resolved') =>
-  apiRequest(`/api/projects/${id}/flags${status ? `?status=${status}` : ''}`, FlagListSchema);
+export const listFlags = (id: string, status?: FlagStatus, documentId?: string) => {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (documentId) params.set('documentId', documentId);
+  const query = params.toString();
+  return apiRequest(`/api/projects/${id}/flags${query ? `?${query}` : ''}`, FlagListSchema);
+};
+export const changeFlagStatus = (id: string, flagId: string, body: ChangeFlagStatus) =>
+  apiRequest(`/api/projects/${id}/flags/${flagId}/status`, ReviewFlagSchema, { method: 'POST', body });
 export const getFlag = (id: string, flagId: string) => apiRequest(`/api/projects/${id}/flags/${flagId}`, FlagDetailSchema);
 export const listActivity = (id: string) => apiRequest(`/api/projects/${id}/activity`, ActivityListSchema);
 

@@ -34,6 +34,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   const { projectId } = use(params);
   const [tab, setTab] = useState<TabId>('overview');
   const [source, setSource] = useState<SourceRequest | null>(null);
+  // Set when a file's Findings link is used, so the findings list opens filtered to that file.
+  const [findingsFile, setFindingsFile] = useState<string | null>(null);
+  const showFindingsFor = useCallback((documentId: string) => {
+    setFindingsFile(documentId);
+    setTab('flags');
+  }, []);
 
   const project = useQuery({ queryKey: projectKey(projectId), queryFn: () => getProject(projectId) });
   const documents = useQuery({ queryKey: documentsKey(projectId), queryFn: () => listDocuments(projectId), refetchInterval: 4000 });
@@ -127,10 +133,13 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
             documents={documentList}
             ruleValues={ruleValueCounts}
             onPreview={(id) => { openSource(id); }}
+            onShowFindings={showFindingsFor}
           />
         )}
         {tab === 'fields' && <FieldsPanel fields={fields.data ?? []} documents={documentList} onOpenSource={openSource} />}
-        {tab === 'flags' && <FlagsPanel projectId={projectId} onOpenSource={openSource} />}
+        {tab === 'flags' && (
+          <FlagsPanel key={findingsFile ?? 'all'} projectId={projectId} documents={documentList} initialDocumentId={findingsFile} onOpenSource={openSource} />
+        )}
         {tab === 'activity' && <ActivityPanel projectId={projectId} />}
       </section>
 

@@ -90,10 +90,10 @@ export function createConflictsService(deps: { db: Db; audit: AuditService; logg
           created++;
           continue;
         }
-        // A resolved flag stays resolved unless the evidence behind it has changed. Its links are still
-        // refreshed, because re-extraction gives its values new row ids.
+        // A resolved or deferred flag keeps its state unless the evidence behind it has changed. Its links are
+        // still refreshed, because re-extraction gives its values new row ids.
         const evidenceChanged = fingerprint(draft) !== fingerprintOfStored(prior.candidates);
-        if (prior.status === 'resolved' && !evidenceChanged) {
+        if (prior.status !== 'open' && !evidenceChanged) {
           await db.reviewFlag.update({
             where: { id: prior.id },
             data: {
@@ -111,7 +111,9 @@ export function createConflictsService(deps: { db: Db; audit: AuditService; logg
             status: 'open',
             ...(prior.status === 'resolved'
               ? { resolutionNote: `Reopened: the evidence changed after it was resolved. Previous note: ${prior.resolutionNote ?? ''}`.trim(), resolvedAt: null, resolvedById: null }
-              : {}),
+              : prior.status === 'deferred'
+                ? { resolutionNote: 'Reopened: the evidence changed while it was deferred.' }
+                : {}),
             documents: { set: draft.documentIds.map((id) => ({ id })) },
             fields: { set: draft.fieldIds.map((id) => ({ id })) },
           },
@@ -147,8 +149,9 @@ export function createConflictsService(deps: { db: Db; audit: AuditService; logg
    * completed_with_warnings is returned to completed rather than its warnings being reconstructed.
    */
   async function updateDocumentStatuses(projectId: string): Promise<void> {
+    // Deferred findings still need attention, so their documents stay marked for review.
     const openFlags = await db.reviewFlag.findMany({
-      where: { projectId, status: 'open' },
+      where: { projectId, status: { in: ['open', 'deferred'] } },
       select: { documents: { select: { id: true } } },
     });
     const flagged = new Set(openFlags.flatMap((f) => f.documents.map((d) => d.id)));
