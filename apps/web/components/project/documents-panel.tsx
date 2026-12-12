@@ -195,7 +195,10 @@ export function DocumentsPanel({ projectId, documents }: Props) {
                       <td className="py-2 pr-3">
                         <p className="font-medium">{d.originalFilename}</p>
                         <p className="text-xs text-muted-foreground">{formatBytes(d.sizeBytes)} · {d.parserName ?? 'not parsed yet'}</p>
-                        {d.errorMessage && <p className="text-xs text-destructive">{d.errorMessage}</p>}
+                        {d.errorMessage && (
+                          // Only a failed document is an error. Other messages are notes, such as an OCR engine fallback.
+                          <p className={`text-xs ${d.status === 'failed' ? 'text-destructive' : 'text-amber-900'}`}>{d.errorMessage}</p>
+                        )}
                       </td>
                       <td className="py-2 pr-3">{d.documentType ? d.documentType.replace(/_/g, ' ') : 'Not classified'}</td>
                       <td className="py-2 pr-3">
