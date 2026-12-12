@@ -32,7 +32,7 @@ export interface TestApp {
 export function createTestApp(overrides: Partial<Record<string, string>> = {}): TestApp {
   const config = testConfig(overrides);
   const db = createDb(config.databaseUrl);
-  const services = buildServices(config, db);
+  const services = buildServices(config, { db });
   const app = createApp({ config, logger: silentLogger, services });
   return { app, db, config, close: () => db.$disconnect() };
 }

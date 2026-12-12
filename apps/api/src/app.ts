@@ -8,14 +8,20 @@ import { errorHandler, notFoundHandler } from './common/http.js';
 import { principalMiddleware } from './modules/access/principal.middleware.js';
 import { projectsRouter } from './modules/projects/projects.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
+import { documentsRouter } from './modules/documents/documents.routes.js';
 import type { ProjectsService } from './modules/projects/projects.service.js';
 import type { SettingsService } from './modules/settings/settings.service.js';
+import type { DocumentsService } from './modules/documents/documents.service.js';
+import type { DocumentStorageProvider } from './modules/storage/storage.types.js';
 
 /** Services the HTTP layer needs. Built in container.ts; tests can pass fakes. */
 export interface AppServices {
   db: Db;
   projects: ProjectsService;
   settings: SettingsService;
+  documents: DocumentsService;
+  storage: DocumentStorageProvider;
+  uploadTmpDir: string;
 }
 
 export interface AppDeps {
@@ -55,6 +61,15 @@ export function createApp(deps: AppDeps): Express {
   });
 
   app.use('/api/projects', projectsRouter(services.projects));
+  app.use(
+    '/api/projects/:projectId/documents',
+    documentsRouter(services.documents, {
+      tmpDir: services.uploadTmpDir,
+      maxBytes: config.uploads.maxBytes,
+      maxFiles: config.uploads.maxFiles,
+      storage: services.storage,
+    }),
+  );
   app.use('/api/settings', sensitiveLimiter, settingsRouter(services.settings));
 
   app.use(notFoundHandler);

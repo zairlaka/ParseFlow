@@ -16,6 +16,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@llamaindex/liteparse": "^2.23.3",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
@@ -35,6 +37,8 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^24.19.5",
     "@types/supertest": "^7.2.1",
+    "aws-sdk-client-mock": "^4.1.0",
+    "docx": "^9.16.2",
     "dotenv": "^17.4.2",
     "prisma": "^7.10.1",
     "supertest": "^7.3.2",

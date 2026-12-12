@@ -1,16 +1,82 @@
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AppConfig } from './config/env.js';
 import { createDb, type Db } from './db/client.js';
 import { createAuditService } from './modules/audit/audit.service.js';
 import { createProjectsService } from './modules/projects/projects.service.js';
 import { createSettingsService } from './modules/settings/settings.service.js';
+import { createDocumentsService } from './modules/documents/documents.service.js';
+import { createLocalStorageProvider } from './modules/storage/local.storage.js';
+import { createS3StorageProvider } from './modules/storage/s3.storage.js';
+import type { DocumentStorageProvider } from './modules/storage/storage.types.js';
+import { SequentialJobQueue, type JobQueue } from './modules/jobs/job-queue.js';
+import { silentLogger, type Logger } from './common/logger.js';
 import type { AppServices } from './app.js';
 
-/** Composition root: wires concrete adapters into services. The only place that knows about concrete implementations. */
-export function buildServices(config: AppConfig, db: Db = createDb(config.databaseUrl)): AppServices {
+export function createStorageProvider(config: AppConfig): DocumentStorageProvider {
+  if (config.storage.provider === 's3') {
+    if (!config.storage.s3) throw new Error('S3 storage selected without region/bucket configuration');
+    return createS3StorageProvider({
+      region: config.storage.s3.region,
+      bucket: config.storage.s3.bucket,
+      ...(config.storage.s3.accessKeyId && config.storage.s3.secretAccessKey
+        ? { credentials: { accessKeyId: config.storage.s3.accessKeyId, secretAccessKey: config.storage.s3.secretAccessKey } }
+        : {}),
+    });
+  }
+  return createLocalStorageProvider(config.storage.localPath);
+}
+
+/** Temporary directory for multipart uploads. Kept outside the storage root so partial files never look like originals. */
+export function ensureUploadTmpDir(): string {
+  const dir = join(tmpdir(), 'parseflow-upload-tmp');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+export interface ContainerOverrides {
+  db?: Db;
+  storage?: DocumentStorageProvider;
+  queue?: JobQueue;
+  logger?: Logger;
+}
+
+/**
+ * Composition root: the only place that knows concrete adapters. Services receive
+ * their dependencies, so tests can substitute fakes for storage, queue and AI.
+ */
+export function buildServices(config: AppConfig, overrides: ContainerOverrides = {}): AppServices & { queue: JobQueue } {
+  const db = overrides.db ?? createDb(config.databaseUrl);
+  const storage = overrides.storage ?? createStorageProvider(config);
   const audit = createAuditService(db);
+  const logger = overrides.logger ?? silentLogger;
+  const queue =
+    overrides.queue ??
+    new SequentialJobQueue({
+      logger,
+      handler: (processingJobId) => {
+        logger.warn('processing_handler_not_wired', { processingJobId });
+        return Promise.resolve();
+      },
+    });
+  const uploadTmpDir = ensureUploadTmpDir();
+
   return {
     db,
+    storage,
+    queue,
+    uploadTmpDir,
     projects: createProjectsService({ db, audit }),
     settings: createSettingsService({ db, config, audit }),
+    documents: createDocumentsService({
+      db,
+      storage,
+      queue,
+      audit,
+      logger,
+      maxBytes: config.uploads.maxBytes,
+      maxFiles: config.uploads.maxFiles,
+    }),
   };
 }
