@@ -17,6 +17,9 @@ function main(): void {
   const logger = createLogger(config.logLevel);
   const services = buildServices(config);
   const app = createApp({ config, logger, services });
+  void services.pipeline.recoverPending().then((n) => {
+    if (n > 0) logger.info('jobs_recovered', { count: n });
+  });
   app.listen(config.port, () => {
     logger.info('api_listening', { port: config.port, storage: config.storage.provider, env: config.nodeEnv });
   });

@@ -10,7 +10,6 @@ uploads/
 storage-local/
 *.log
 .DS_Store
-samples/generated/
 *.tsbuildinfo
 
 apps/api/src/generated/

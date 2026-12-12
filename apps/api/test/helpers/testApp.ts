@@ -4,6 +4,8 @@ import { buildServices } from '../../src/container.js';
 import { createDb, type Db } from '../../src/db/client.js';
 import { silentLogger } from '../../src/common/logger.js';
 import type { Express } from 'express';
+import { RecordingQueue } from './recordingQueue.js';
+import type { DocumentPipeline } from '../../src/modules/pipeline/document-pipeline.js';
 
 export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://zairomer@localhost:5432/parseflow_test';
@@ -26,15 +28,18 @@ export interface TestApp {
   app: Express;
   db: Db;
   config: AppConfig;
+  queue: RecordingQueue;
+  pipeline: DocumentPipeline;
   close(): Promise<void>;
 }
 
 export function createTestApp(overrides: Partial<Record<string, string>> = {}): TestApp {
   const config = testConfig(overrides);
   const db = createDb(config.databaseUrl);
-  const services = buildServices(config, { db });
+  const queue = new RecordingQueue();
+  const services = buildServices(config, { db, queue });
   const app = createApp({ config, logger: silentLogger, services });
-  return { app, db, config, close: () => db.$disconnect() };
+  return { app, db, config, queue, pipeline: services.pipeline, close: () => db.$disconnect() };
 }
 
 /** Removes all rows in dependency-safe order. Only ever used against the test database. */

@@ -19,7 +19,8 @@
     "test:web": "npm run shared:build && npm run test -w @parseflow/web",
     "build": "npm run shared:build && npm run build -w @parseflow/api && npm run build -w @parseflow/web",
     "predev": "npm run shared:build",
-    "dev": "npm run dev -w @parseflow/api & npm run dev -w @parseflow/web"
+    "dev": "npm run dev -w @parseflow/api & npm run dev -w @parseflow/web",
+    "samples:generate": "tsx samples/generate.ts"
   },
   "type": "module",
   "devDependencies": {
