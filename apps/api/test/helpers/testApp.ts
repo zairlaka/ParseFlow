@@ -8,7 +8,7 @@ import { RecordingQueue } from './recordingQueue.js';
 import type { DocumentPipeline } from '../../src/modules/pipeline/document-pipeline.js';
 
 export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? 'postgresql://zairomer@localhost:5432/parseflow_test';
+  process.env.TEST_DATABASE_URL ?? 'postgresql://localhost:5432/parseflow_test';
 
 export const TEST_ADMIN_TOKEN = 'test-admin-token-not-a-secret';
 

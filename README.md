@@ -32,8 +32,8 @@ cp .env.example .env
 #    Edit DATABASE_URL to point at your PostgreSQL database.
 #    Leave REDIS_URL empty to process documents in the API process (no Redis needed).
 
-# 4. Create the database tables
-createdb parseflow_dev          # or create it in your PostgreSQL client
+# 4. Create the local database and apply the migrations
+createdb parseflow_dev          # the default DATABASE_URL in .env.example
 npm run db:migrate
 
 # 5. Start the API (port 4000) and the web app (port 3000)
@@ -70,6 +70,53 @@ npm run build     # production builds for the API and the web app
 ```
 
 The tests never call Gemini, S3 or any other paid service. Those are replaced with fakes. Redis round-trip tests run only when `TEST_REDIS_URL` is set.
+
+## Commands
+
+Run every command from the repository root unless noted.
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install all workspace dependencies. Use Node 24 (`nvm use`). |
+| `npm run dev` | Start the API on port 4000 and the web app on port 3000. |
+| `npm run worker` | Start the background worker. Needs `REDIS_URL`. |
+| `npm run db:migrate` | Apply pending migrations to `DATABASE_URL` (`prisma migrate deploy`). Use this for existing databases. |
+| `npm run db:migrate:dev` | Create and apply a new migration after you change `prisma/schema.prisma` (`prisma migrate dev`). |
+| `npx prisma migrate status` | Show which migrations have been applied. |
+| `npm run samples:generate` | Rebuild the sample documents in `samples/documents/`. |
+| `npm run typecheck` | Typecheck the shared package, the API and the web app. |
+| `npm run lint` | Lint the whole repository. |
+| `npm test` | API tests (needs PostgreSQL, see below). |
+| `npm run test:web` | Web tests. No database needed. |
+| `npm run build` | Production builds of the shared package, the API and the web app. |
+| `npm run dev -w @parseflow/api` | API only, with reload on change. |
+| `npm run start -w @parseflow/api` | Run the built API (`npm run build` first). |
+
+### Migrations
+
+- A new database: `createdb parseflow_dev`, then `npm run db:migrate`.
+- After editing `prisma/schema.prisma`: `npm run db:migrate:dev -- --name short_description`. This creates a migration file you commit with the change.
+- Production or shared databases: only `npm run db:migrate`. Never run `prisma migrate reset` against them. It drops all data.
+- Tests use a separate database (`TEST_DATABASE_URL`, default `parseflow_test`). Create it with `createdb parseflow_test`. Test runs reset that database and never touch `parseflow_dev`.
+
+### Tests against real services
+
+```bash
+createdb parseflow_test
+TEST_REDIS_URL=redis://localhost:6379/15 npm test   # Redis round trip; omit to skip it
+```
+
+Use a Redis database number reserved for tests, not the one your other projects use.
+
+## Redis and other projects
+
+Redis is optional. When you set `REDIS_URL`, ParseFlow protects the data it shares with other projects in three ways:
+
+- **Key prefix.** Every ParseFlow key starts with `parseflow:` (for example `parseflow:parseflow-processing:wait`). BullMQ's default prefix, `bull`, is not used, so no other BullMQ project's keys can be read or changed by ParseFlow.
+- **Own database number.** Redis has numbered databases. Give ParseFlow one that nothing else uses, for example `REDIS_URL=redis://localhost:6379/5`. Check what is in a database before you use it: `redis-cli -n 5 dbsize`.
+- **No flushing.** Do not run `FLUSHDB` or `FLUSHALL` on the shared server. To clear only ParseFlow's queue, delete keys matching `parseflow:*` in its database number.
+
+Without `REDIS_URL`, ParseFlow uses no Redis at all.
 
 ## Configuration
 

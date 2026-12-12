@@ -4,6 +4,13 @@ import type { JobHandler, JobQueue } from './job-queue.js';
 
 export const PROCESSING_QUEUE = 'parseflow-processing';
 
+/**
+ * Every BullMQ key starts with this prefix (for example parseflow:parseflow-processing:wait). BullMQ's default
+ * prefix is "bull", which other projects sharing the same Redis may also use. Changing this prefix would orphan
+ * jobs already queued under the old one, so change it only while the queue is empty.
+ */
+export const REDIS_KEY_PREFIX = 'parseflow';
+
 interface JobData {
   processingJobId: string;
 }
@@ -33,6 +40,7 @@ export function redisConnection(redisUrl: string): ConnectionOptions {
 export function createBullMqProducer(opts: { redisUrl: string; queueName?: string; logger: Logger }): JobQueue {
   const queue = new Queue<JobData>(opts.queueName ?? PROCESSING_QUEUE, {
     connection: redisConnection(opts.redisUrl),
+    prefix: REDIS_KEY_PREFIX,
     defaultJobOptions: { removeOnComplete: 500, removeOnFail: 2000, attempts: 1 },
   });
   return {
@@ -70,7 +78,7 @@ export function startBullMqWorker(opts: {
     async (job: Job<JobData>) => {
       await opts.handler(job.data.processingJobId);
     },
-    { connection: redisConnection(opts.redisUrl), concurrency: opts.concurrency ?? 2 },
+    { connection: redisConnection(opts.redisUrl), prefix: REDIS_KEY_PREFIX, concurrency: opts.concurrency ?? 2 },
   );
   worker.on('failed', (job, err) => {
     opts.logger.error('job_failed', { bullJobId: job?.id, processingJobId: job?.data.processingJobId, message: err.message });
