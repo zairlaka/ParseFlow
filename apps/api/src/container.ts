@@ -20,6 +20,10 @@ import { silentLogger, type Logger } from './common/logger.js';
 import type { AppServices } from './app.js';
 import { createConflictsService, type ConflictsService } from './modules/conflicts/conflicts.service.js';
 import { createExtractionService, type ExtractionService } from './modules/extraction/extraction.service.js';
+import { createAiEnrichmentService, type AiEnrichmentService } from './modules/ai/ai.service.js';
+import { createGeminiProvider } from './modules/ai/gemini.provider.js';
+import type { AiProvider } from './modules/ai/ai.types.js';
+import { GoogleGenAI } from '@google/genai';
 
 export function createStorageProvider(config: AppConfig): DocumentStorageProvider {
   if (config.storage.provider === 's3') {
@@ -65,10 +69,29 @@ export interface ContainerOverrides {
  * Composition root: the only place that knows concrete adapters. Services receive
  * their dependencies, so tests can substitute fakes for storage, queue and AI.
  */
+/**
+ * The Gemini provider exists only when a key is configured. Without a key there is no client, no network
+ * path, and the AI step is skipped.
+ */
+export function createAiProvider(config: AppConfig): AiProvider | null {
+  if (!config.ai.apiKey) return null;
+  return createGeminiProvider({
+    client: new GoogleGenAI({ apiKey: config.ai.apiKey }),
+    model: config.ai.model,
+    timeoutMs: config.ai.timeoutMs,
+  });
+}
+
 export function buildServices(
   config: AppConfig,
   overrides: ContainerOverrides = {},
-): AppServices & { queue: JobQueue; pipeline: DocumentPipeline; extraction: ExtractionService; conflicts: ConflictsService } {
+): AppServices & {
+  queue: JobQueue;
+  pipeline: DocumentPipeline;
+  extraction: ExtractionService;
+  conflicts: ConflictsService;
+  ai: AiEnrichmentService;
+} {
   const db = overrides.db ?? createDb(config.databaseUrl);
   const storage = overrides.storage ?? createStorageProvider(config);
   const audit = createAuditService(db);
@@ -86,6 +109,8 @@ export function buildServices(
     });
   const conflicts = createConflictsService({ db, audit, logger });
   const extraction = createExtractionService({ db, logger, conflicts });
+  const settings = createSettingsService({ db, config, audit });
+  const ai = createAiEnrichmentService({ db, provider: createAiProvider(config), settings, conflicts, logger });
   const pipeline = createDocumentPipeline({
     db,
     storage,
@@ -93,13 +118,18 @@ export function buildServices(
     queue,
     audit,
     logger,
-    // Extraction runs after parsing has committed pages. A failure here is logged, not fatal:
-    // the parsed text is kept and the document can be re-extracted.
+    // Runs after parsing has committed pages. Each step is logged on failure and never fails the parse:
+    // the parsed text is kept, and the AI step only ever adds values that are still labelled for review.
     afterParse: async (documentId) => {
       try {
         await extraction.extractDocument(documentId);
       } catch (error) {
         logger.error('extraction_failed', { documentId, message: error instanceof Error ? error.message : 'unknown' });
+      }
+      try {
+        await ai.enrichDocument(documentId);
+      } catch (error) {
+        logger.error('ai_enrichment_failed', { documentId, message: error instanceof Error ? error.message : 'unknown' });
       }
     },
   });
@@ -113,9 +143,10 @@ export function buildServices(
     pipeline,
     uploadTmpDir,
     projects: createProjectsService({ db, audit }),
-    settings: createSettingsService({ db, config, audit }),
+    settings,
     extraction,
     conflicts,
+    ai,
     documents: createDocumentsService({
       db,
       storage,
