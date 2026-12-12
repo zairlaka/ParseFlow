@@ -5,23 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsView } from '@parseflow/shared';
 import { AiSettingsForm, READ_ONLY_MESSAGE } from './ai-settings-form';
 
-const settingsWithKey: SettingsView = {
+const settings: SettingsView = {
   storageProvider: 'local',
   ai: { enabled: false, mode: 'disabled', model: 'gemini-2.5-flash', fallbackOnTimeout: true },
-  aiConfigured: true,
-  aiUnavailableReason: null,
   aiEditable: true,
   ocr: { provider: 'liteparse', model: 'tesseract', backend: 'tesseract', ocrEnabled: true },
   processing: { mode: 'sequential', maxFileSizeMb: 25, maxFilesPerUpload: 10 },
 };
 
-const settingsWithoutKey: SettingsView = {
-  ...settingsWithKey,
-  aiConfigured: false,
-  aiUnavailableReason: 'No Gemini API key is configured on the server. Set GEMINI_API_KEY to enable AI extraction.',
-};
-
-const readOnly: SettingsView = { ...settingsWithKey, aiEditable: false };
+const readOnly: SettingsView = { ...settings, aiEditable: false };
 
 function renderForm(settings: SettingsView) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -40,7 +32,7 @@ describe('AiSettingsForm', () => {
   it('enables the controls, so the mode can be chosen and saved, when the server allows editing', async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: { ...settingsWithKey, ai: { ...settingsWithKey.ai, enabled: true, mode: 'fallback' } } }), {
+        new Response(JSON.stringify({ data: { ...settings, ai: { ...settings.ai, enabled: true, mode: 'fallback' } } }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -48,7 +40,7 @@ describe('AiSettingsForm', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
-    renderForm(settingsWithKey);
+    renderForm(settings);
 
     expect(screen.getByRole('checkbox', { name: /use ai extraction/i })).toBeEnabled();
     expect(screen.getByRole('radio', { name: /fallback/i })).toBeEnabled();
@@ -78,13 +70,6 @@ describe('AiSettingsForm', () => {
     expect(screen.getByRole('button', { name: /save ai settings/i })).toBeDisabled();
   });
 
-  it('keeps AI off, and explains why, when no Gemini key is configured', () => {
-    renderForm(settingsWithoutKey);
-    expect(screen.getByRole('checkbox', { name: /use ai extraction/i })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /fallback/i })).toBeEnabled();
-    expect(screen.getByRole('status')).toHaveTextContent('Set GEMINI_API_KEY');
-  });
-
   it('shows the server refusal when a change is not allowed', async () => {
     vi.stubGlobal(
       'fetch',
@@ -98,7 +83,7 @@ describe('AiSettingsForm', () => {
       ),
     );
     const user = userEvent.setup();
-    renderForm(settingsWithKey);
+    renderForm(settings);
     await user.click(screen.getByRole('button', { name: /save ai settings/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('AI settings are read-only on this server.');
   });

@@ -23,7 +23,6 @@ export function AiSettingsForm({ settings }: Props) {
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   const editable = settings.aiEditable;
-  const canEnable = editable && settings.aiConfigured;
 
   const save = useMutation({
     mutationFn: (patch: AiSettingsPatch) => updateAiSettings(patch),
@@ -54,11 +53,6 @@ export function AiSettingsForm({ settings }: Props) {
             {READ_ONLY_MESSAGE}
           </p>
         )}
-        {editable && !settings.aiConfigured && (
-          <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
-            {settings.aiUnavailableReason ?? 'No Gemini API key is configured on the server.'}
-          </p>
-        )}
 
         <form
           className="space-y-6"
@@ -73,7 +67,7 @@ export function AiSettingsForm({ settings }: Props) {
               type="checkbox"
               className="mt-1"
               checked={enabled}
-              disabled={!canEnable || save.isPending}
+              disabled={!editable || save.isPending}
               onChange={(e) => {
                 setEnabled(e.target.checked);
               }}

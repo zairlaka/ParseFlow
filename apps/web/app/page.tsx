@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DocumentStatusChart, ReviewProgressChart, SeverityChart } from '@/components/stats/overview-charts';
+import { StatTile } from '@/components/stats/stat-tile';
 import { formatDate } from '@/lib/format';
-import { flagsKey, listFlags, listProjects, projectsQueryKey } from '@/lib/queries';
+import { reviewedShare, sumStats, type ProjectStats } from '@/lib/project-stats';
+import { useProjectStats } from '@/lib/use-project-stats';
+import { projectsQueryKey, listProjects } from '@/lib/queries';
+import { useQuery } from '@tanstack/react-query';
 
 /** Pure summary used by the overview page. Kept separate from rendering so it can be tested directly. */
 export function summariseOpenFindings(counts: { name: string; open: number }[]): {
@@ -21,34 +24,29 @@ export function summariseOpenFindings(counts: { name: string; open: number }[]):
   };
 }
 
-function summarySentence(projectCount: number, total: number, projectsNeedingReview: number): string {
+function summarySentence(projectCount: number, open: number, projectsNeedingReview: number): string {
   const projects = `${String(projectCount)} ${projectCount === 1 ? 'project' : 'projects'}`;
   if (projectCount === 0) return 'No projects yet. Create one to start adding documents.';
-  if (total === 0) return `No open findings across ${projects}.`;
-  const findings = `${String(total)} open ${total === 1 ? 'finding' : 'findings'}`;
+  if (open === 0) return `No open findings across ${projects}.`;
+  const findings = `${String(open)} open ${open === 1 ? 'finding' : 'findings'}`;
   return `${findings} across ${String(projectsNeedingReview)} of ${projects}.`;
 }
 
 export default function OverviewPage() {
   const projects = useQuery({ queryKey: projectsQueryKey, queryFn: listProjects });
-  const openByProject = useQueries({
-    queries: (projects.data ?? []).map((p) => ({
-      queryKey: flagsKey(p.id, 'open'),
-      queryFn: () => listFlags(p.id, 'open'),
-    })),
-  });
-
   const list = projects.data ?? [];
-  const counts = list.map((p, i) => ({ name: p.name, open: openByProject[i]?.data?.length ?? 0 }));
-  const summary = summariseOpenFindings(counts);
-  const openOf = (index: number) => openByProject[index]?.data?.length ?? 0;
+  const stats = useProjectStats(list);
+  const rows: ProjectStats[] = stats.rows;
+  const totals = sumStats(rows);
+  const reviewed = totals.open + totals.resolved === 0 ? 100 : Math.round((totals.resolved / (totals.open + totals.resolved)) * 100);
+  const needing = rows.filter((r) => r.open > 0).length;
 
   return (
     <div className="space-y-8">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {projects.isPending ? 'Loading projects…' : summarySentence(list.length, summary.total, summary.projectsNeedingReview)}
+          {projects.isPending ? 'Loading projects…' : summarySentence(list.length, totals.open, needing)}
         </p>
       </header>
 
@@ -56,6 +54,50 @@ export default function OverviewPage() {
         <p role="alert" className="text-sm text-destructive">
           Projects could not be loaded. Check that the API is running on the configured address.
         </p>
+      )}
+
+      {list.length > 0 && (
+        <section aria-label="Totals" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile label="Projects" value={String(list.length)} />
+          <StatTile label="Documents" value={String(totals.documents)} detail={`${String(totals.statusCounts.review)} need review`} />
+          <StatTile label="Open findings" value={String(totals.open)} alert={totals.open > 0} detail={`${String(needing)} ${needing === 1 ? 'project' : 'projects'}`} />
+          <StatTile label="Reviewed" value={`${String(reviewed)}%`} detail={`${String(totals.resolved)} of ${String(totals.open + totals.resolved)} findings`} />
+        </section>
+      )}
+
+      {list.length > 0 && !stats.isPending && (
+        <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+          <Card>
+            <CardHeader>
+              <CardTitle>Review progress by project</CardTitle>
+              <CardDescription>A finding is open until a reviewer records a decision on it.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ReviewProgressChart rows={rows} />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Documents by status</CardTitle>
+              <CardDescription>Across every project. Needs review includes files with warnings.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DocumentStatusChart counts={totals.statusCounts} />
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {totals.open > 0 && !stats.isPending && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Open findings by severity</CardTitle>
+            <CardDescription>Critical and high findings should be settled before the application is submitted.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SeverityChart rows={rows} />
+          </CardContent>
+        </Card>
       )}
 
       <section aria-labelledby="projects-heading" className="space-y-3">
@@ -81,26 +123,36 @@ export default function OverviewPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Project</TableHead>
-                  <TableHead>Number</TableHead>
-                  <TableHead>Location</TableHead>
+                  <TableHead className="text-right">Documents</TableHead>
+                  <TableHead className="text-right">Values</TableHead>
                   <TableHead className="text-right">Open findings</TableHead>
+                  <TableHead>Reviewed</TableHead>
                   <TableHead>Created</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {list.map((p, i) => {
-                  const open = openOf(i);
+                  const r = rows[i];
+                  const open = r?.open ?? 0;
+                  const share = r ? reviewedShare(r) : 1;
                   return (
                     <TableRow key={p.id}>
                       <TableCell>
                         <Link href={`/projects/${p.id}`} className="font-medium text-primary hover:underline">
                           {p.name}
                         </Link>
+                        <span className="block text-xs text-muted-foreground">{[p.projectNumber, p.location].filter(Boolean).join(' · ')}</span>
                       </TableCell>
-                      <TableCell className="tabular-nums">{p.projectNumber ?? '–'}</TableCell>
-                      <TableCell>{p.location ?? '–'}</TableCell>
-                      <TableCell className={`text-right font-medium tabular-nums ${open > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-                        {open}
+                      <TableCell className="text-right tabular-nums">{r?.documents ?? '–'}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r?.values ?? '–'}</TableCell>
+                      <TableCell className={`text-right font-medium tabular-nums ${open > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>{open}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 w-28 overflow-hidden rounded-sm bg-muted" aria-hidden="true">
+                            <div className="h-full bg-success" style={{ width: `${String(Math.round(share * 100))}%` }} />
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">{Math.round(share * 100)}%</span>
+                        </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{formatDate(p.createdAt)}</TableCell>
                     </TableRow>
@@ -111,28 +163,6 @@ export default function OverviewPage() {
           </div>
         )}
       </section>
-
-      {summary.rows.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Open findings by project</CardTitle>
-            <CardDescription>A finding stays open until a reviewer records a decision on it.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-56 w-full" role="img" aria-label="Bar chart of open findings per project">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={summary.rows} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#dadde2" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#5c6470' }} interval={0} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#5c6470' }} width={32} axisLine={false} tickLine={false} />
-                  <Tooltip cursor={{ fill: '#eeefea' }} />
-                  <Bar dataKey="open" name="Open findings" fill="#a33a32" radius={[2, 2, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }

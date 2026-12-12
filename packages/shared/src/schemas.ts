@@ -209,8 +209,6 @@ export type AiSettings = z.infer<typeof AiSettingsSchema>;
 export const SettingsViewSchema = z.object({
   storageProvider: z.enum(['local', 's3']),
   ai: AiSettingsSchema,
-  aiConfigured: z.boolean(),
-  aiUnavailableReason: z.string().nullable(),
   /** True when the server has ADMIN_API_TOKEN set, which allows AI settings to be changed. */
   aiEditable: z.boolean(),
   ocr: z.object({
