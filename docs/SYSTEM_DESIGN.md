@@ -1,151 +1,100 @@
 # System design
 
-ParseFlow is a modular monolith in an npm workspaces monorepo. One API process owns the database and the business rules. A web app talks to it over HTTP. Document processing runs either in the API process (default) or in a separate worker fed by Redis.
+ParseFlow reads construction documents, extracts their key values, checks them against each other, and leaves every decision to a person. This note records what we built, why, and what we would choose instead under different conditions.
 
-## Components
+## Shape of the system
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    UI[Next.js web app<br/>TanStack Query, React Hook Form]
-  end
-  subgraph Server[Node.js 24]
-    API[Express 5 API<br/>routes, access policy, rate limits]
-    PIPE[Document pipeline<br/>parse, OCR, extract, check]
-    WORKER[Worker process<br/>npm run worker]
-  end
-  DB[(PostgreSQL<br/>Prisma 7)]
-  REDIS[(Redis<br/>BullMQ, optional)]
-  STORE[(File storage<br/>local disk or S3)]
-  GEM[Gemini API<br/>optional, server-side only]
-
-  UI -- JSON over HTTPS --> API
-  API --> DB
-  API --> STORE
-  API -- enqueue --> REDIS
-  REDIS -- jobs --> WORKER
-  API -. in-process queue when REDIS_URL is empty .-> PIPE
-  WORKER --> PIPE
-  PIPE --> DB
-  PIPE --> STORE
-  PIPE -. only fills missing fields .-> GEM
+  UI[Next.js web app] -- JSON --> API[Express API]
+  API --> DB[(PostgreSQL)]
+  API --> FILES[(Local disk or S3)]
+  API -- jobs --> Q[(Redis, optional)]
+  Q --> W[Worker]
+  API -. no Redis: same process .-> P[Pipeline]
+  W --> P
+  P --> DB
+  P -. missing fields only .-> AI[Gemini, optional]
 ```
 
-### Packages
+One API process owns the rules and the database. The pipeline is the same code whether it runs in the API process or in a worker.
 
-| Path | Role |
-| --- | --- |
-| `packages/shared` | Zod schemas and the field registry. The API and the web app both validate against these, so the contract is checked at both ends. |
-| `apps/api` | Express routes, the parsing and extraction modules, the conflict engine, AI enrichment, review, exports, and the worker entry point. |
-| `apps/web` | Next.js App Router pages and the components for the project workspace, review dialog and settings. |
-| `prisma` | Schema and migrations. |
-| `samples` | Generator for the sample documents, the expected results, and the README that explains them. |
+## Decisions
 
-## Document lifecycle
+### 1. Modular monolith, not microservices
 
-```mermaid
-stateDiagram-v2
-  [*] --> uploaded
-  uploaded --> queued: accepted by the API
-  queued --> processing: worker or in-process queue picks it up
-  processing --> completed: text read, no findings
-  processing --> completed_with_warnings: text read, parser or OCR notes
-  processing --> needs_review: findings raised for this document
-  processing --> failed: parser error after retries
-  completed_with_warnings --> needs_review: findings raised
-  completed --> needs_review: findings raised later by another document
-  needs_review --> completed: all findings for this document closed
-  failed --> queued: reprocess requested
-  needs_review --> queued: reprocess requested (no corrections yet)
-```
+- **What:** one API and one PostgreSQL database, with modules for parsing, extraction, conflicts, AI, review and exports. A shared package holds the Zod contracts used by both the API and the web app.
+- **Why:** review decisions, corrections and the audit trail must commit together. A single database makes that a transaction rather than a distributed workflow. A team this size gains nothing from service boundaries.
+- **Alternative:** separate services per module, each with its own store.
+- **When that alternative fits:** when extraction or OCR needs to scale independently of the review API, or when separate teams own the modules. Extract the pipeline first, because it is already isolated behind a queue.
 
-A document with no readable text is never moved to `completed`. It stays in `needs_review`, so a blank scan cannot look clean.
+### 2. Rules first, AI only for gaps
 
-## Processing sequence
+- **What:** label patterns and header-driven table extraction run first. Values are normalised and validated. Gemini, when enabled, is asked only for required fields the rules did not find. Its answer is accepted only if the quoted value appears word for word on the cited page. AI values are stored with a confidence cap, so they always reach review.
+- **Why:** rules are repeatable, testable with exact expectations, and explainable to a reviewer ("this came from label X on page 2"). AI fills gaps and cannot overwrite a rule-based value.
+- **Alternative:** send whole documents to an LLM and accept its structured output.
+- **When that alternative fits:** when document layouts vary too much for rules to keep up, and the cost of a wrong value is low. Even then, keep page-level verification and human review.
 
-```mermaid
-sequenceDiagram
-  participant R as Reviewer (browser)
-  participant A as API
-  participant S as Storage
-  participant Q as Queue
-  participant P as Pipeline
-  participant D as Database
-  R->>A: POST documents (multipart, max N files)
-  A->>A: check type by content, size, SHA-256 duplicate
-  A->>S: store original under a generated name
-  A->>D: document (uploaded) + processing job (queued)
-  A->>Q: enqueue job
-  A-->>R: per-file outcome (accepted, duplicate, rejected)
-  Q->>P: run job
-  P->>P: parse text per page, OCR only where text is missing or unreadable
-  P->>D: pages, parser name, OCR engine, page count
-  P->>P: extract fields by rules, classify by heading
-  P->>D: fields (method rule) and project-level conflict check
-  opt AI enabled and project allows it
-    P->>P: AI call for still-missing fields only
-    P->>P: verify each AI value on its cited page
-    P->>D: accepted AI fields (method ai, confidence capped at 0.6)
-  end
-  P->>D: findings (upsert by dedupe key), document statuses, audit
-```
+### 3. Deterministic conflict detection, no automatic winner
 
-The AI step runs after the rules and can never fail processing. Its failures are logged with an error code and no document content.
+- **What:** a pure function over extracted rows raises findings for disagreements, missing values, invalid values and weak readings. It never chooses between values, and it never converts currencies.
+- **Why:** choosing a winner is a professional judgement, and a silent choice is worse than a visible disagreement. A pure function is also easy to test and to re-run.
+- **Alternative:** ask a model to adjudicate conflicts and propose a resolved value.
+- **When that alternative fits:** for low-stakes triage, such as ranking which findings to look at first. It should suggest, not decide.
 
-## Extraction and checking
+### 4. Processing: in-process by default, BullMQ and a worker optionally
 
-1. **Parse.** Digital PDFs use PDF.js text. Word files use Mammoth. Images and scanned pages go through LiteParse with OCRia-nano when its model is installed, and Tesseract otherwise. The engine used for each page is recorded.
-2. **Classify.** Document type comes from heading lines only, so a sentence in the body cannot change it.
-3. **Extract.** Each field has label patterns. Tables are read by their header row and tolerate OCR spacing. Values are normalised (money keeps its currency, dates accept several formats, quantities keep their unit).
-4. **Scope.** Some fields only make sense for one kind of document. A subcontract's retention and payment terms are stored under the subject `subcontract`, so they do not clash with the main contract's terms.
-5. **Check.** The conflict engine is a pure function of the extracted rows. It groups values by field and subject, and raises a finding when values disagree, when a required value is missing, when a value is invalid, or when a reading is weak. It never chooses between values. Currencies are compared only when they match, and no exchange rate is applied.
-6. **Stabilise.** A finding has a fingerprint built from document, page and normalised value, but not row IDs. Re-running extraction does not reopen a finding that was resolved, unless its evidence has really changed. A finding whose evidence disappears is closed with an audit entry.
+- **What:** without `REDIS_URL`, the API processes documents one at a time in its own process. With Redis, a BullMQ queue feeds a separate `npm run worker`. Both use the same pipeline and the same retry rules.
+- **Why:** a single user can run the whole system with no extra services. A worker is only added when OCR load or upload volume makes it worthwhile.
+- **Alternative:** a managed queue (SQS, Cloud Tasks) or a durable workflow engine (Temporal).
+- **When that alternative fits:** a managed queue suits a serverless or AWS-only deployment. A workflow engine suits long multi-step approvals that outlive a single job. Either would replace the queue adapter, not the pipeline.
 
-## Review and corrections
+### 5. OCR: a local engine, not a cloud document service
 
-- Original extractions are never edited. A correction is a separate row linked to the original, with a reason.
-- A decision needs a note of at least three characters. Optionally the reviewer picks one of the values found and corrects it. The API checks the corrected value against the field's validator.
-- Every decision, correction, export and automatic closure is written to the audit log. The log stores the action, the actor and the entity, never the document text.
+- **What:** digital text is read directly (PDF.js, Mammoth for Word). OCR runs only on pages with no usable text, through LiteParse with OCRia-nano when installed and Tesseract otherwise. The engine used for each page is recorded.
+- **Why:** documents stay on infrastructure we control, there is no per-page cost, and the system works offline. The trade-off is accuracy on poor scans, which the checks surface as conflicts.
+- **Alternative:** Azure Document Intelligence, Google Document AI or Amazon Textract.
+- **When that alternative fits:** when scan quality is poor and accuracy matters more than data residency, or when volumes are high enough that managed pricing beats running OCR workers.
 
-## Data model (summary)
+### 6. Originals are never edited
 
-```mermaid
-erDiagram
-  PROJECT ||--o{ DOCUMENT : contains
-  DOCUMENT ||--o{ PROCESSING_JOB : has
-  DOCUMENT ||--o{ DOCUMENT_PAGE : has
-  DOCUMENT ||--o{ EXTRACTED_FIELD : yields
-  PROJECT ||--o{ REVIEW_FLAG : raises
-  REVIEW_FLAG }o--o{ EXTRACTED_FIELD : cites
-  EXTRACTED_FIELD ||--o| FIELD_CORRECTION : corrected_by
-  REVIEW_FLAG ||--o{ REVIEW_NOTE : has
-  PROJECT ||--o{ AUDIT_EVENT : records
-  DOCUMENT ||--o{ AI_PROCESSING_LOG : logs
-```
+- **What:** reviewer corrections are separate rows linked to the original extraction. Exports show the original, the correction and the effective value side by side. Every decision goes to an audit table.
+- **Why:** a reviewer must be able to show what the document said and what was decided about it. Overwriting values loses that.
+- **Alternative:** full event sourcing, where state is rebuilt from an event log.
+- **When that alternative fits:** when many systems need to replay history or project it differently. For one review workflow, the current design is simpler and gives the same evidence.
 
-Migrations are in `prisma/migrations`: the initial schema, then one that adds the subject of an extracted value and the OCR confidence.
+### 7. Storage behind an interface
 
-## Trade-offs
+- **What:** a storage provider interface with local disk for development and S3 for shared hosting. Files get generated names, and the API serves originals.
+- **Why:** the rest of the code does not care where bytes live. Switching is configuration.
+- **Alternative:** store file contents in PostgreSQL.
+- **When that alternative fits:** only for small volumes where backup simplicity outweighs database size and cost.
 
-- **Rules first, AI second.** Rules are predictable, explainable and cheap, and their output can be tested exactly. AI only fills gaps, so a model cannot silently replace a value the rules found. The cost is that unusual wording needs a new rule.
-- **Deterministic conflicts.** The engine is not asked to judge which document is right. A reviewer decides, and the system records that decision. The cost is that some findings are noise a person must close.
-- **Modular monolith.** One deployable API keeps transactions and the audit trail simple. Extraction modules are separate, so they can move into their own service if load demands it.
-- **Optional queue.** With no Redis, documents run in the API process, one at a time. That suits a single user. With Redis, a separate worker processes jobs in parallel and survives API restarts. Both use the same pipeline code.
-- **Storage behind an interface.** The local disk provider serves development. The S3 provider is tested with a mock client; it has not been run against a live bucket in this repository.
-- **Raw text kept beside normalised values.** Each extracted value keeps the wording it was read from, and its normalised form is stored as JSON next to it. A reviewer can always see what the document said.
-- **Demonstration-grade access.** A static administrator token and a reviewer header are enough for a trusted network. They are isolated in middleware so real sign-in can replace them without changing the routes.
+### 8. Frontend and data access
 
-## Security notes
+- **What:** Next.js App Router with TanStack Query, React Hook Form and Zod. Prisma 7 on PostgreSQL.
+- **Why:** the app is a data-heavy internal tool, so client-side caching, forms with validation, and a typed database layer give the most with the least code.
+- **Alternatives:** a plain React SPA with its own routing; Drizzle or raw SQL instead of Prisma.
+- **When those alternatives fit:** a SPA if the app ever needs no server rendering at all; Drizzle or raw SQL if query performance tuning becomes central and the ORM gets in the way.
 
-- Uploaded content is treated as untrusted. Types are checked by content. Stored file names are generated, and original names are kept only as text.
-- The AI prompt wraps document text in delimiters and tells the model to ignore instructions inside it. The response must be strict JSON within size limits, and each value must appear word for word on the cited page. Anything else is discarded and logged.
-- Secrets stay on the server. The web app receives only `NEXT_PUBLIC_API_URL`.
-- Rate limits apply to the whole API, with a stricter limit on settings endpoints.
+### 9. Access control is a placeholder
 
-## Known limitations
+- **What:** a static administrator token for settings, and a reviewer header for everything else. The checks live in one access policy module.
+- **Why:** it is enough for a trusted network and for testing the permission rules. The policy module is the only thing that changes when real sign-in arrives.
+- **Alternative:** a managed identity provider (Auth.js, Clerk, Supabase Auth).
+- **When that alternative fits:** before the app is reachable outside a trusted network. This is the first thing to replace.
 
-- Scanned pages depend on OCR quality. The sample run showed one misread number, which surfaced as a conflict.
-- Classification relies on headings. A scan without a readable heading is left unclassified.
-- Findings and extraction cover the field registry only. A value not in the registry is not extracted.
-- No AI conflict resolution or classification exists. Conflicts stay deterministic by design.
-- The `fallbackOnTimeout` setting is stored, but the pipeline does not yet change behaviour based on it.
+## What we would revisit at scale
+
+- Move OCR and extraction into their own worker pool, with per-page queues.
+- Replace the demonstration access model with real sign-in and per-project roles.
+- Add a notes field for OCR and parser messages, separate from errors.
+- Re-evaluate managed document AI once sample volumes and scan quality are known.
+
+## Known limits
+
+- Accuracy on poor scans depends on OCR. The checks surface a misread as a conflict, but cannot catch one that appears in only one document.
+- Classification relies on headings, so an unlabelled scan stays unclassified.
+- Only fields in the registry are extracted.
+- AI is tested against a fake provider. It has not been run against a live key.
+- `fallbackOnTimeout` is stored but does not yet change behaviour.
