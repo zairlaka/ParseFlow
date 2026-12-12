@@ -20,7 +20,10 @@
     "build": "npm run shared:build && npm run build -w @parseflow/api && npm run build -w @parseflow/web",
     "predev": "npm run shared:build",
     "dev": "npm run dev -w @parseflow/api & npm run dev -w @parseflow/web",
-    "samples:generate": "tsx samples/generate.ts"
+    "samples:generate": "tsx samples/generate.ts",
+    "worker": "npm run worker -w @parseflow/api",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev"
   },
   "type": "module",
   "devDependencies": {

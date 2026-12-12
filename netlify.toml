@@ -1,0 +1,10 @@
+# Netlify deploys only the web app. The API and the worker need a long-running Node host
+# (see docs/DEPLOYMENT.md), so they are not part of this site.
+[build]
+  command = "npm ci && npm run shared:build && npm run build -w @parseflow/web"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
