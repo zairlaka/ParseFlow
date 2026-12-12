@@ -47,6 +47,13 @@ export interface FieldDto {
   effectiveValue: string;
 }
 
+export interface NoteDto {
+  id: string;
+  body: string;
+  author: string | null;
+  createdAt: string;
+}
+
 export interface FlagFilters {
   status?: 'open' | 'resolved';
   severity?: string;
@@ -56,9 +63,9 @@ export interface FlagFilters {
 
 export interface ReviewService {
   listFlags(p: Principal, projectId: string, filters: FlagFilters): Promise<FlagDto[]>;
-  getFlag(p: Principal, projectId: string, flagId: string): Promise<FlagDto>;
+  getFlag(p: Principal, projectId: string, flagId: string): Promise<FlagDto & { notes: NoteDto[] }>;
   resolveFlag(p: Principal, projectId: string, flagId: string, input: ResolveFlag): Promise<FlagDto>;
-  addNote(p: Principal, projectId: string, flagId: string, body: string): Promise<{ id: string; body: string; createdAt: string }>;
+  addNote(p: Principal, projectId: string, flagId: string, body: string): Promise<NoteDto>;
   listFields(p: Principal, projectId: string, documentId?: string): Promise<FieldDto[]>;
   activity(p: Principal, projectId: string): Promise<{ id: string; actor: string; action: string; entityType: string; entityId: string | null; metadata: unknown; createdAt: string }[]>;
 }
@@ -150,9 +157,12 @@ export function createReviewService(deps: { db: Db; audit: AuditService }): Revi
 
     async getFlag(p, projectId, flagId) {
       AccessPolicy.assertCanRead(p);
-      const flag = await db.reviewFlag.findFirst({ where: { id: flagId, projectId }, include: flagInclude });
+      const flag = await db.reviewFlag.findFirst({
+        where: { id: flagId, projectId },
+        include: { ...flagInclude, notes: { orderBy: { createdAt: 'asc' }, include: { author: { select: { name: true } } } } },
+      });
       if (!flag) throw errors.notFound('Review flag');
-      return toFlagDto(flag);
+      return { ...toFlagDto(flag), notes: flag.notes.map((n) => ({ id: n.id, body: n.body, author: n.author?.name ?? null, createdAt: n.createdAt.toISOString() })) };
     },
 
     async resolveFlag(p, projectId, flagId, input) {
@@ -206,9 +216,9 @@ export function createReviewService(deps: { db: Db; audit: AuditService }): Revi
     async addNote(p, projectId, flagId, body) {
       AccessPolicy.assertCanReview(p);
       await assertFlag(projectId, flagId);
-      const note = await db.reviewNote.create({ data: { flagId, body, authorId: p.userId } });
+      const note = await db.reviewNote.create({ data: { flagId, body, authorId: p.userId }, include: { author: { select: { name: true } } } });
       await audit.record({ projectId, principal: p, action: 'flag.note_added', entityType: 'review_flag', entityId: flagId, metadata: {} });
-      return { id: note.id, body: note.body, createdAt: note.createdAt.toISOString() };
+      return { id: note.id, body: note.body, author: note.author?.name ?? null, createdAt: note.createdAt.toISOString() };
     },
 
     async listFields(p, projectId, documentId) {

@@ -123,10 +123,12 @@ describe('review, corrections and exports', () => {
       .expect(422);
   });
 
-  it('adds reviewer notes and rejects an empty one', async () => {
+  it('adds reviewer notes, rejects an empty one, and returns the notes with the finding', async () => {
     await request(t.app).post(`${base()}/flags/${flagId}/notes`).send({ body: '   ' }).expect(422);
     const res = await request(t.app).post(`${base()}/flags/${flagId}/notes`).send({ body: 'Ask the employer which sum applies.' }).expect(201);
     expect(res.body.data.body).toBe('Ask the employer which sum applies.');
+    const detail = (await request(t.app).get(`${base()}/flags/${flagId}`).expect(200)).body as { data: { notes: { body: string }[] } };
+    expect(detail.data.notes.map((n) => n.body)).toEqual(['Ask the employer which sum applies.']);
   });
 
   it('records the decision in the activity log without copying document values into it', async () => {
