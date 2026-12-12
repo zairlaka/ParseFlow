@@ -74,6 +74,7 @@ export interface DocumentsService {
   get(p: Principal, projectId: string, documentId: string): Promise<DocumentDto>;
   openOriginal(p: Principal, projectId: string, documentId: string): Promise<DocumentDownload>;
   remove(p: Principal, projectId: string, documentId: string): Promise<void>;
+  reprocess(p: Principal, projectId: string, documentId: string): Promise<DocumentDto>;
 }
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
@@ -213,6 +214,26 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       const row = await loadDocument(projectId, documentId);
       const stream = await storage.get(row.storageKey);
       return { stream, filename: row.originalFilename, mimeType: row.mimeType, sizeBytes: row.sizeBytes };
+    },
+
+    async reprocess(p, projectId, documentId) {
+      AccessPolicy.assertCanWrite(p);
+      const row = await loadDocument(projectId, documentId);
+      if (row.status === 'queued' || row.status === 'processing') {
+        throw errors.conflict('This document is already queued or being processed.');
+      }
+      // Reprocessing replaces extracted fields. Refused while reviewer corrections exist, so they are never detached.
+      const corrections = await db.fieldCorrection.count({ where: { extractedField: { documentId } } });
+      if (corrections > 0) {
+        throw errors.conflict('This document has reviewer corrections, so it cannot be reprocessed in place. Export the corrections first.');
+      }
+      const job = await db.processingJob.create({
+        data: { documentId, idempotencyKey: `${documentId}:reprocess:${randomUUID()}`, status: 'queued' },
+      });
+      const updated = await db.document.update({ where: { id: documentId }, data: { status: 'queued' } });
+      await queue.enqueue(job.id);
+      await audit.record({ projectId, principal: p, action: 'document.reprocess_requested', entityType: 'document', entityId: documentId });
+      return toDocumentDto(updated);
     },
 
     async remove(p, projectId, documentId) {

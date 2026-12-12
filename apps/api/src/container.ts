@@ -11,6 +11,7 @@ import { createLocalStorageProvider } from './modules/storage/local.storage.js';
 import { createS3StorageProvider } from './modules/storage/s3.storage.js';
 import type { DocumentStorageProvider } from './modules/storage/storage.types.js';
 import { SequentialJobQueue, type JobQueue } from './modules/jobs/job-queue.js';
+import { createBullMqProducer } from './modules/jobs/bullmq.queue.js';
 import { createLiteParseProvider } from './modules/parsing/liteparse.provider.js';
 import { createPdfJsTextProvider } from './modules/parsing/pdfjs.provider.js';
 import { createDocxProvider } from './modules/parsing/docx.provider.js';
@@ -21,6 +22,8 @@ import type { AppServices } from './app.js';
 import { createConflictsService, type ConflictsService } from './modules/conflicts/conflicts.service.js';
 import { createExtractionService, type ExtractionService } from './modules/extraction/extraction.service.js';
 import { createAiEnrichmentService, type AiEnrichmentService } from './modules/ai/ai.service.js';
+import { createReviewService, type ReviewService } from './modules/review/review.service.js';
+import { createExportService, type ExportService } from './modules/exports/export.service.js';
 import { createGeminiProvider } from './modules/ai/gemini.provider.js';
 import type { AiProvider } from './modules/ai/ai.types.js';
 import { GoogleGenAI } from '@google/genai';
@@ -91,6 +94,8 @@ export function buildServices(
   extraction: ExtractionService;
   conflicts: ConflictsService;
   ai: AiEnrichmentService;
+  review: ReviewService;
+  exporter: ExportService;
 } {
   const db = overrides.db ?? createDb(config.databaseUrl);
   const storage = overrides.storage ?? createStorageProvider(config);
@@ -98,19 +103,25 @@ export function buildServices(
   const logger = overrides.logger ?? silentLogger;
   // The queue and pipeline reference each other (retries re-enqueue), so the handler is bound lazily.
   const pipelineRef: { current?: DocumentPipeline } = {};
+  // With REDIS_URL, the API only produces jobs and the worker process consumes them (src/worker.ts).
+  // Without it, jobs run in this process, one at a time, which is the development default.
   const queue =
     overrides.queue ??
-    new SequentialJobQueue({
+    (config.redisUrl
+      ? createBullMqProducer({ redisUrl: config.redisUrl, logger })
+      : new SequentialJobQueue({
       logger,
       handler: async (processingJobId) => {
         if (!pipelineRef.current) throw new Error('Pipeline is not initialised');
         await pipelineRef.current.run(processingJobId);
       },
-    });
+    }));
   const conflicts = createConflictsService({ db, audit, logger });
   const extraction = createExtractionService({ db, logger, conflicts });
   const settings = createSettingsService({ db, config, audit });
   const ai = createAiEnrichmentService({ db, provider: createAiProvider(config), settings, conflicts, logger });
+  const review = createReviewService({ db, audit });
+  const exporter = createExportService({ db, audit, review });
   const pipeline = createDocumentPipeline({
     db,
     storage,
@@ -147,6 +158,8 @@ export function buildServices(
     extraction,
     conflicts,
     ai,
+    review,
+    exporter,
     documents: createDocumentsService({
       db,
       storage,

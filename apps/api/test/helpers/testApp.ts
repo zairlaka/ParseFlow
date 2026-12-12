@@ -20,6 +20,7 @@ export function testConfig(overrides: Partial<Record<string, string>> = {}): App
     ADMIN_API_TOKEN: TEST_ADMIN_TOKEN,
     LOCAL_STORAGE_PATH: './test/.tmp-uploads',
     LOG_LEVEL: 'silent',
+    RATE_LIMIT_PER_MINUTE: '10000',
     ...overrides,
   });
 }

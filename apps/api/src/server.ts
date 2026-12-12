@@ -1,3 +1,4 @@
+import './load-env.js';
 import { loadConfig, ConfigError } from './config/env.js';
 import { createLogger } from './common/logger.js';
 import { createApp } from './app.js';

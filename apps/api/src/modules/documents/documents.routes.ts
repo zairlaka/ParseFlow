@@ -110,6 +110,11 @@ export function documentsRouter(service: DocumentsService, opts: DocumentsRouter
     file.stream.pipe(res);
   });
 
+  router.post('/:documentId/reprocess', async (req, res) => {
+    const { projectId, documentId } = paramsOf(req);
+    res.status(202).json({ data: await service.reprocess(principalOf(req), projectId, documentId) });
+  });
+
   router.delete('/:documentId', async (req, res) => {
     const { projectId, documentId } = paramsOf(req);
     await service.remove(principalOf(req), projectId, documentId);

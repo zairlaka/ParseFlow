@@ -18,6 +18,9 @@ export const AccessPolicy = {
   assertCanWrite(p: Principal): void {
     if (!AccessPolicy.canWriteProject(p)) throw errors.forbidden();
   },
+  assertCanRead(p: Principal): void {
+    if (!AccessPolicy.canReadProject(p)) throw errors.forbidden();
+  },
   assertCanReview(p: Principal): void {
     if (!AccessPolicy.canReview(p)) throw errors.forbidden();
   },

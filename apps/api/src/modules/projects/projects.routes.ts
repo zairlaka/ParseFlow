@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ProjectCreateSchema } from '@parseflow/shared';
+import { z } from 'zod';
+import { ProjectCreateSchema, AiModeSchema } from '@parseflow/shared';
 import { parse } from '../../common/http.js';
 import type { ProjectsService } from './projects.service.js';
 import type { Principal } from '../access/principal.js';
@@ -23,6 +24,12 @@ export function projectsRouter(service: ProjectsService): Router {
 
   router.get('/:projectId', async (req, res) => {
     res.json({ data: await service.get(principalOf(req), req.params.projectId) });
+  });
+
+  /** Per-project AI override. null returns the project to the global setting. */
+  router.patch('/:projectId', async (req, res) => {
+    const input = parse(z.object({ aiMode: AiModeSchema.nullable() }), req.body);
+    res.json({ data: await service.setAiMode(principalOf(req), req.params.projectId, input.aiMode) });
   });
 
   return router;

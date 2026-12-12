@@ -9,6 +9,9 @@ import { principalMiddleware } from './modules/access/principal.middleware.js';
 import { projectsRouter } from './modules/projects/projects.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
 import { documentsRouter } from './modules/documents/documents.routes.js';
+import { reviewRouter } from './modules/review/review.routes.js';
+import type { ReviewService } from './modules/review/review.service.js';
+import type { ExportService } from './modules/exports/export.service.js';
 import type { ProjectsService } from './modules/projects/projects.service.js';
 import type { SettingsService } from './modules/settings/settings.service.js';
 import type { DocumentsService } from './modules/documents/documents.service.js';
@@ -22,6 +25,8 @@ export interface AppServices {
   documents: DocumentsService;
   storage: DocumentStorageProvider;
   uploadTmpDir: string;
+  review: ReviewService;
+  exporter: ExportService;
 }
 
 export interface AppDeps {
@@ -60,7 +65,13 @@ export function createApp(deps: AppDeps): Express {
     message: { error: { code: 'rate_limited', message: 'Too many requests, please try again shortly' } },
   });
 
+  // General limit for the whole API. Settings keeps its own, stricter limiter on top.
+  app.use(
+    '/api',
+    rateLimit({ windowMs: 60_000, limit: config.rateLimitPerMinute, standardHeaders: 'draft-7', legacyHeaders: false }),
+  );
   app.use('/api/projects', projectsRouter(services.projects));
+  app.use('/api/projects/:projectId', reviewRouter({ review: services.review, exporter: services.exporter }));
   app.use(
     '/api/projects/:projectId/documents',
     documentsRouter(services.documents, {

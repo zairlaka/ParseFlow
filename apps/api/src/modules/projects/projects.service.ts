@@ -25,6 +25,7 @@ export interface ProjectsService {
   list(p: Principal): Promise<Project[]>;
   create(p: Principal, input: ProjectCreate): Promise<Project>;
   get(p: Principal, id: string): Promise<Project>;
+  setAiMode(p: Principal, id: string, aiMode: 'disabled' | 'fallback' | 'enhanced' | null): Promise<Project>;
 }
 
 export function createProjectsService(deps: { db: Db; audit: AuditService }): ProjectsService {
@@ -61,6 +62,14 @@ export function createProjectsService(deps: { db: Db; audit: AuditService }): Pr
     async get(p, id) {
       if (!AccessPolicy.canReadProject(p)) throw errors.forbidden();
       return toProjectDto(await loadOrThrow(id));
+    },
+
+    async setAiMode(p, id, aiMode) {
+      AccessPolicy.assertCanWrite(p);
+      await loadOrThrow(id);
+      const row = await db.project.update({ where: { id }, data: { aiMode } });
+      await audit.record({ projectId: id, principal: p, action: 'project.ai_mode_changed', entityType: 'project', entityId: id, metadata: { aiMode } });
+      return toProjectDto(row);
     },
   };
 }
