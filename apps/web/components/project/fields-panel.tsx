@@ -5,6 +5,7 @@ import { fieldLabel, type Document } from '@parseflow/shared';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatConfidence } from '@/lib/labels';
+import { correctionNote } from '@/lib/correction-note';
 import type { FieldRow } from '@/lib/schemas';
 
 interface Props {
@@ -102,12 +103,16 @@ export function FieldsPanel({ fields, documents, onOpenSource }: Props) {
                   </TableCell>
                   <TableCell>
                     <p className="font-medium tabular-nums">{f.effectiveValue}</p>
-                    {f.correction && (
-                      <p className="text-xs text-muted-foreground">
-                        Read as <span className="line-through">{f.rawValue}</span>, corrected by a reviewer
-                        {f.correction.reason ? `: ${f.correction.reason}` : ''}
-                      </p>
-                    )}
+                    {(() => {
+                      const note = correctionNote(f.rawValue, f.correction);
+                      if (note.kind === 'none') return null;
+                      if (note.kind === 'confirmed') return <p className="text-xs text-muted-foreground">{note.text}</p>;
+                      return (
+                        <p className="text-xs text-muted-foreground">
+                          Read as <span className="line-through">{note.original}</span>, {note.text}
+                        </p>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell>
                     <p>{f.document}</p>

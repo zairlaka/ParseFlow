@@ -174,7 +174,7 @@ export function ReviewDialog({ projectId, flag, onClose, onOpenSource }: Props) 
             </ul>
           )}
           <p className="mt-2 text-xs text-muted-foreground">
-            No value is chosen automatically. Choosing one here records your decision as a correction; the original extraction is kept.
+            No value is chosen automatically. Choosing one here records your decision. If it differs from the extracted reading, the original is kept and shown alongside.
           </p>
         </section>
 

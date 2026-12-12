@@ -6,6 +6,7 @@ import { fieldLabel, type Document } from '@parseflow/shared';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { formatConfidence } from '@/lib/labels';
+import { correctionNote } from '@/lib/correction-note';
 import { documentFileUrl, listPages, pagesKey } from '@/lib/queries';
 import type { FieldRow } from '@/lib/schemas';
 
@@ -200,7 +201,10 @@ function PreviewBody({ projectId, doc, fields, source, onSourceChange }: BodyPro
               <p className="font-medium tabular-nums">{f.effectiveValue}</p>
               <p className="text-xs text-muted-foreground">
                 {formatConfidence(f.confidence)} confidence · {f.method === 'ai' ? 'AI-assisted' : 'Rule-based'}
-                {f.correction ? ' · corrected by a reviewer' : ''}
+                {(() => {
+                  const note = correctionNote(f.rawValue, f.correction);
+                  return note.kind === 'none' ? '' : ` · ${note.kind === 'confirmed' ? 'confirmed by a reviewer' : 'corrected by a reviewer'}`;
+                })()}
               </p>
             </li>
           ))}
