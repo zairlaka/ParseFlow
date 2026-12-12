@@ -1,10 +1,55 @@
 import { z } from 'zod';
-import { ProjectSchema, SettingsViewSchema } from '@parseflow/shared';
-import { apiRequest } from './api';
+import {
+  ProjectSchema,
+  ReviewFlagSchema,
+  SettingsViewSchema,
+  type AiSettingsPatch,
+  type ResolveFlag,
+} from '@parseflow/shared';
+import { API_BASE_URL, apiRequest } from './api';
+import {
+  ActivityListSchema,
+  DocumentListSchema,
+  FieldRowSchema,
+  FlagDetailSchema,
+  FlagListSchema,
+  NoteSchema,
+} from './schemas';
+import { DocumentSchema } from '@parseflow/shared';
 
 export const projectsQueryKey = ['projects'] as const;
 export const settingsQueryKey = ['settings'] as const;
+export const projectKey = (id: string) => ['project', id] as const;
+export const documentsKey = (id: string) => ['documents', id] as const;
+export const fieldsKey = (id: string) => ['fields', id] as const;
+export const flagsKey = (id: string, status?: 'open' | 'resolved') => ['flags', id, status ?? 'all'] as const;
+export const flagKey = (id: string, flagId: string) => ['flag', id, flagId] as const;
+export const activityKey = (id: string) => ['activity', id] as const;
+
+export type AiModeChoice = 'disabled' | 'fallback' | 'enhanced' | null;
 
 export const listProjects = () => apiRequest('/api/projects', z.array(ProjectSchema));
 export const getProject = (id: string) => apiRequest(`/api/projects/${id}`, ProjectSchema);
 export const getSettings = () => apiRequest('/api/settings', SettingsViewSchema);
+export const listDocuments = (id: string) => apiRequest(`/api/projects/${id}/documents`, DocumentListSchema);
+export const listFields = (id: string) => apiRequest(`/api/projects/${id}/fields`, z.array(FieldRowSchema));
+export const listFlags = (id: string, status?: 'open' | 'resolved') =>
+  apiRequest(`/api/projects/${id}/flags${status ? `?status=${status}` : ''}`, FlagListSchema);
+export const getFlag = (id: string, flagId: string) => apiRequest(`/api/projects/${id}/flags/${flagId}`, FlagDetailSchema);
+export const listActivity = (id: string) => apiRequest(`/api/projects/${id}/activity`, ActivityListSchema);
+
+export const resolveFlag = (id: string, flagId: string, body: ResolveFlag) =>
+  apiRequest(`/api/projects/${id}/flags/${flagId}/resolve`, ReviewFlagSchema, { method: 'POST', body });
+export const addFlagNote = (id: string, flagId: string, text: string) =>
+  apiRequest(`/api/projects/${id}/flags/${flagId}/notes`, NoteSchema, { method: 'POST', body: { body: text } });
+export const reprocessDocument = (id: string, documentId: string) =>
+  apiRequest(`/api/projects/${id}/documents/${documentId}/reprocess`, DocumentSchema, { method: 'POST' });
+export const setProjectAiMode = (id: string, aiMode: AiModeChoice) =>
+  apiRequest(`/api/projects/${id}`, ProjectSchema, { method: 'PATCH', body: { aiMode } });
+export const updateAiSettings = (patch: AiSettingsPatch, adminToken: string) =>
+  apiRequest('/api/settings/ai', SettingsViewSchema, { method: 'PATCH', body: patch, adminToken });
+
+/** Export is a file download. The browser fetches it directly, so the server's Content-Disposition is honoured. */
+export function exportUrl(id: string, format: 'json' | 'csv'): string {
+  return `${API_BASE_URL}/api/projects/${id}/export?format=${format}`;
+}
