@@ -18,3 +18,6 @@ export interface Principal {
 }
 
 export const ANONYMOUS_REVIEWER: Principal = { userId: null, role: 'REVIEWER', label: 'demo-reviewer' };
+
+/** Actor for changes made by the system itself (processing, automatic closure). */
+export const SYSTEM_PRINCIPAL: Principal = { userId: null, role: 'ADMIN', label: 'system' };

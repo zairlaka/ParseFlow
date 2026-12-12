@@ -46,7 +46,7 @@ describe('document processing pipeline', () => {
     return t.db.processingJob.findFirstOrThrow({ where: { documentId } });
   }
 
-  it('moves a digital PDF from queued to completed, stores every page, and enqueues exactly one job', async () => {
+  it('parses a digital PDF, stores every page, classifies it, and routes a missing required field to review', async () => {
     const docId = await upload('construction_contract.pdf', readFileSync(`${SAMPLES}construction_contract.pdf`), 'application/pdf');
     expect(t.queue.enqueued).toHaveLength(1);
     const job = await jobFor(docId);
@@ -55,8 +55,14 @@ describe('document processing pipeline', () => {
     await t.pipeline.run(job.id);
 
     const doc = await t.db.document.findUniqueOrThrow({ where: { id: docId } });
-    expect(doc.status).toBe('completed');
+    // The sample contract deliberately omits a completion date, so extraction raises a per-document
+    // missing flag and the document is routed to review. Parsing itself succeeded.
+    expect(doc.status).toBe('needs_review');
+    expect(doc.documentType).toBe('construction_contract');
     expect(doc.pageCount).toBe(3);
+    const flags = await t.db.reviewFlag.findMany({ where: { dedupeKey: `missing:completion_date:doc:${docId}` } });
+    expect(flags).toHaveLength(1);
+    expect(flags[0]?.status).toBe('open');
     expect(doc.parserName).toBe('liteparse');
     const pages = await t.db.documentPage.findMany({ where: { documentId: docId }, orderBy: { pageNumber: 'asc' } });
     expect(pages.map((p) => p.pageNumber)).toEqual([1, 2, 3]);

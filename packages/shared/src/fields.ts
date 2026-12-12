@@ -31,6 +31,7 @@ export const FIELD_DEFINITIONS = [
   { key: 'owner_name', label: 'Owner', group: 'project', valueType: 'text' },
   { key: 'contractor_name', label: 'Contractor', group: 'contract', valueType: 'text' },
   { key: 'subcontractor_name', label: 'Subcontractor', group: 'contract', valueType: 'text' },
+  { key: 'subcontractor_company_number', label: 'Subcontractor company no.', group: 'contract', valueType: 'text' },
   { key: 'contract_number', label: 'Contract number', group: 'contract', valueType: 'text' },
   { key: 'contract_value', label: 'Contract value', group: 'contract', valueType: 'money' },
   { key: 'currency', label: 'Currency', group: 'contract', valueType: 'text' },

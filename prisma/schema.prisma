@@ -205,6 +205,8 @@ model ExtractedField {
   documentId       String           @db.Uuid
   document         Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
   fieldKey         String
+  /// Row or scope discriminator so that e.g. two materials, or main contract vs subcontract, are never compared.
+  subject          String?
   /// Value exactly as found in the document (never overwritten).
   rawValue         String
   /// Normalised comparison value (JSON: number, ISO date string, object for money, etc.).
@@ -215,6 +217,8 @@ model ExtractedField {
   evidence         String?          @db.Text
   /// Field-extraction confidence in [0,1]; deterministic rules use fixed bands, AI is model-reported.
   confidence       Float
+  /// OCR confidence of the source text (0-1). Separate from extraction confidence; null for digital text.
+  ocrConfidence    Float?
   method           ExtractionMethod @default(deterministic)
   validationStatus ValidationStatus @default(unverified)
   validationIssues Json?
@@ -228,6 +232,7 @@ model ExtractedField {
 
   @@index([projectId, fieldKey])
   @@index([documentId])
+  @@index([documentId, fieldKey])
 }
 
 model FieldCorrection {

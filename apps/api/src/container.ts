@@ -18,6 +18,8 @@ import { createParserRouter, type ParserRouter } from './modules/parsing/router.
 import { createDocumentPipeline, type DocumentPipeline } from './modules/pipeline/document-pipeline.js';
 import { silentLogger, type Logger } from './common/logger.js';
 import type { AppServices } from './app.js';
+import { createConflictsService, type ConflictsService } from './modules/conflicts/conflicts.service.js';
+import { createExtractionService, type ExtractionService } from './modules/extraction/extraction.service.js';
 
 export function createStorageProvider(config: AppConfig): DocumentStorageProvider {
   if (config.storage.provider === 's3') {
@@ -63,7 +65,10 @@ export interface ContainerOverrides {
  * Composition root: the only place that knows concrete adapters. Services receive
  * their dependencies, so tests can substitute fakes for storage, queue and AI.
  */
-export function buildServices(config: AppConfig, overrides: ContainerOverrides = {}): AppServices & { queue: JobQueue; pipeline: DocumentPipeline } {
+export function buildServices(
+  config: AppConfig,
+  overrides: ContainerOverrides = {},
+): AppServices & { queue: JobQueue; pipeline: DocumentPipeline; extraction: ExtractionService; conflicts: ConflictsService } {
   const db = overrides.db ?? createDb(config.databaseUrl);
   const storage = overrides.storage ?? createStorageProvider(config);
   const audit = createAuditService(db);
@@ -79,6 +84,8 @@ export function buildServices(config: AppConfig, overrides: ContainerOverrides =
         await pipelineRef.current.run(processingJobId);
       },
     });
+  const conflicts = createConflictsService({ db, audit, logger });
+  const extraction = createExtractionService({ db, logger, conflicts });
   const pipeline = createDocumentPipeline({
     db,
     storage,
@@ -86,6 +93,15 @@ export function buildServices(config: AppConfig, overrides: ContainerOverrides =
     queue,
     audit,
     logger,
+    // Extraction runs after parsing has committed pages. A failure here is logged, not fatal:
+    // the parsed text is kept and the document can be re-extracted.
+    afterParse: async (documentId) => {
+      try {
+        await extraction.extractDocument(documentId);
+      } catch (error) {
+        logger.error('extraction_failed', { documentId, message: error instanceof Error ? error.message : 'unknown' });
+      }
+    },
   });
   pipelineRef.current = pipeline;
   const uploadTmpDir = ensureUploadTmpDir();
@@ -98,6 +114,8 @@ export function buildServices(config: AppConfig, overrides: ContainerOverrides =
     uploadTmpDir,
     projects: createProjectsService({ db, audit }),
     settings: createSettingsService({ db, config, audit }),
+    extraction,
+    conflicts,
     documents: createDocumentsService({
       db,
       storage,
