@@ -18,6 +18,9 @@ Start with [samples/README.md](samples/README.md) to see what the sample documen
 
 ## Quick start (local)
 
+For the full guide, with every command, see [docs/RUNNING.md](docs/RUNNING.md).
+
+
 You need Node.js 24 (see `.nvmrc`), PostgreSQL (the development setup used PostgreSQL 17), and, optionally, Redis and Tesseract.
 
 ```bash
@@ -170,3 +173,5 @@ This version has demonstration-grade access control. A request with `Authorizati
 - [samples/README.md](samples/README.md): the sample dataset and the findings it should produce
 - [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md): architecture, data model, pipeline and trade-offs
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): web, API, worker, database, and S3 setup
+- [docs/RUNNING.md](docs/RUNNING.md): running the project locally, step by step
+- [docs/API.md](docs/API.md): every route, its role and examples
