@@ -1,0 +1,32 @@
+{
+  "name": "parseflow",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Construction Document Intelligence: upload, parse, extract, reconcile and review project documents.",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "shared:build": "npm run build -w @parseflow/shared",
+    "typecheck": "npm run shared:build && npm run typecheck -w @parseflow/api && npm run typecheck -w @parseflow/web",
+    "lint": "eslint .",
+    "test": "npm run shared:build && npm run test -w @parseflow/api",
+    "test:web": "npm run shared:build && npm run test -w @parseflow/web",
+    "build": "npm run shared:build && npm run build -w @parseflow/api && npm run build -w @parseflow/web",
+    "predev": "npm run shared:build",
+    "dev": "npm run dev -w @parseflow/api & npm run dev -w @parseflow/web"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}
