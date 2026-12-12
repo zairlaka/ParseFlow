@@ -1,0 +1,333 @@
+// ParseFlow data model.
+//
+// Invariants enforced here and in services:
+// - Original extracted values (ExtractedField.rawValue) are never overwritten.
+//   Human corrections live in FieldCorrection.
+// - API keys and other secrets are never stored in the database.
+// - A document's bytes are never stored here; only storage references.
+
+generator client {
+  provider   = "prisma-client"
+  output     = "../apps/api/src/generated/prisma"
+  moduleFormat = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  REVIEWER
+  VIEWER
+}
+
+enum DocumentStatus {
+  uploaded
+  queued
+  processing
+  completed
+  completed_with_warnings
+  failed
+  needs_review
+}
+
+enum JobStatus {
+  queued
+  running
+  completed
+  failed
+}
+
+enum ExtractionMethod {
+  deterministic
+  ai
+}
+
+enum ValidationStatus {
+  valid
+  invalid
+  unverified
+}
+
+enum FlagType {
+  missing
+  conflict
+  invalid
+  low_confidence
+  duplicate_document
+  unit_mismatch
+  date_inconsistency
+  currency_mismatch
+}
+
+enum Severity {
+  low
+  medium
+  high
+  critical
+}
+
+enum FlagStatus {
+  open
+  resolved
+}
+
+enum AiCallStatus {
+  succeeded
+  skipped
+  failed
+  timeout
+  rate_limited
+  invalid_output
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  email     String   @unique
+  name      String
+  role      UserRole @default(REVIEWER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projects        Project[]       @relation("ProjectCreator")
+  uploadedDocs    Document[]      @relation("DocumentUploader")
+  resolvedFlags   ReviewFlag[]    @relation("FlagResolver")
+  corrections     FieldCorrection[]
+  auditEvents     AuditEvent[]
+  reviewNotes     ReviewNote[]
+}
+
+model Project {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  projectNumber String?
+  location      String?
+  description   String?
+  /// Per-project AI override. Null means "use the global setting".
+  aiMode        String?
+  createdById   String?  @db.Uuid
+  createdBy     User?    @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  documents    Document[]
+  fields       ExtractedField[]
+  flags        ReviewFlag[]
+  corrections  FieldCorrection[]
+  auditEvents  AuditEvent[]
+  aiLogs       AiProcessingLog[]
+
+  @@index([createdAt])
+}
+
+model Document {
+  id               String         @id @default(uuid()) @db.Uuid
+  projectId        String         @db.Uuid
+  project          Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  originalFilename String
+  storedFilename   String
+  storageProvider  String
+  storageKey       String
+  mimeType         String
+  extension        String
+  sizeBytes        Int
+  sha256           String
+  documentType     String?
+  documentTypeSource String?
+  status           DocumentStatus @default(uploaded)
+  pageCount        Int?
+  parserName       String?
+  ocrEngine        String?
+  errorMessage     String?
+  uploadedById     String?        @db.Uuid
+  uploadedBy       User?          @relation("DocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  pages        DocumentPage[]
+  jobs         ProcessingJob[]
+  fields       ExtractedField[]
+  flags        ReviewFlag[]      @relation("FlagDocuments")
+
+  // Duplicate detection within a project: same bytes uploaded twice is rejected.
+  @@unique([projectId, sha256])
+  @@index([projectId, status])
+  @@index([projectId, documentType])
+}
+
+model DocumentPage {
+  id           String   @id @default(uuid()) @db.Uuid
+  documentId   String   @db.Uuid
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  pageNumber   Int
+  text         String   @db.Text
+  width        Float?
+  height       Float?
+  /// Text blocks with bounding boxes (JSON array of {text,x,y,width,height,confidence?}).
+  blocks       Json?
+  parserName   String
+  ocrEngine    String?
+  ocrApplied   Boolean  @default(false)
+  needsOcr     Boolean  @default(false)
+  /// OCR confidence (engine-reported, mean over blocks). Not field-extraction confidence.
+  ocrConfidence Float?
+  processedAt  DateTime @default(now())
+
+  @@unique([documentId, pageNumber])
+}
+
+model ProcessingJob {
+  id             String    @id @default(uuid()) @db.Uuid
+  documentId     String    @db.Uuid
+  document       Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  /// Idempotency key, e.g. "<documentId>:<sha256>:v1". Re-enqueuing returns the existing job.
+  idempotencyKey String    @unique
+  status         JobStatus @default(queued)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  lastError      String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([documentId])
+  @@index([status])
+}
+
+model ExtractedField {
+  id               String           @id @default(uuid()) @db.Uuid
+  projectId        String           @db.Uuid
+  project          Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  documentId       String           @db.Uuid
+  document         Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  fieldKey         String
+  /// Value exactly as found in the document (never overwritten).
+  rawValue         String
+  /// Normalised comparison value (JSON: number, ISO date string, object for money, etc.).
+  normalizedValue  Json?
+  currency         String?
+  unit             String?
+  pageNumber       Int?
+  evidence         String?          @db.Text
+  /// Field-extraction confidence in [0,1]; deterministic rules use fixed bands, AI is model-reported.
+  confidence       Float
+  method           ExtractionMethod @default(deterministic)
+  validationStatus ValidationStatus @default(unverified)
+  validationIssues Json?
+  /// Evidence location (JSON bbox) when available.
+  bbox             Json?
+  extractorVersion String
+  createdAt        DateTime         @default(now())
+
+  corrections FieldCorrection[]
+  flags       ReviewFlag[]      @relation("FlagFields")
+
+  @@index([projectId, fieldKey])
+  @@index([documentId])
+}
+
+model FieldCorrection {
+  id               String         @id @default(uuid()) @db.Uuid
+  projectId        String         @db.Uuid
+  project          Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  extractedFieldId String         @db.Uuid
+  extractedField   ExtractedField @relation(fields: [extractedFieldId], references: [id], onDelete: Cascade)
+  previousValue    String
+  correctedValue   String
+  reason           String?
+  correctedById    String?        @db.Uuid
+  correctedBy      User?          @relation(fields: [correctedById], references: [id], onDelete: SetNull)
+  createdAt        DateTime       @default(now())
+
+  @@index([projectId])
+  @@index([extractedFieldId])
+}
+
+model ReviewFlag {
+  id           String     @id @default(uuid()) @db.Uuid
+  projectId    String     @db.Uuid
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Stable key so the same finding is not duplicated on re-run, e.g. "conflict:contract_value".
+  dedupeKey    String
+  fieldKey     String
+  type         FlagType
+  severity     Severity
+  status       FlagStatus @default(open)
+  reason       String     @db.Text
+  /// Candidate values for conflicts: [{value, document, page, extractedFieldId}].
+  candidates   Json?
+  resolutionNote String?  @db.Text
+  resolvedById String?    @db.Uuid
+  resolvedBy   User?      @relation("FlagResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?
+  documents    Document[]        @relation("FlagDocuments")
+  fields       ExtractedField[]  @relation("FlagFields")
+  notes        ReviewNote[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([projectId, dedupeKey])
+  @@index([projectId, status])
+  @@index([projectId, severity])
+}
+
+model ReviewNote {
+  id        String     @id @default(uuid()) @db.Uuid
+  flagId    String     @db.Uuid
+  flag      ReviewFlag @relation(fields: [flagId], references: [id], onDelete: Cascade)
+  authorId  String?    @db.Uuid
+  author    User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String     @db.Text
+  createdAt DateTime   @default(now())
+
+  @@index([flagId])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String?  @db.Uuid
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  /// Actor label for system or unauthenticated-demo events when no user row applies.
+  actorLabel String
+  action     String
+  entityType String
+  entityId   String?
+  /// Structured details. Must never contain document text, secrets or API keys.
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model AiProcessingLog {
+  id             String       @id @default(uuid()) @db.Uuid
+  projectId      String?      @db.Uuid
+  project        Project?     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  documentId     String?      @db.Uuid
+  purpose        String
+  provider       String
+  model          String
+  promptVersion  String
+  status         AiCallStatus
+  inputTokens    Int?
+  outputTokens   Int?
+  durationMs     Int?
+  errorCode      String?
+  createdAt      DateTime     @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  /// Non-secret runtime settings only (AI toggle, mode, model, processing options).
+  value     Json
+  updatedAt DateTime @updatedAt
+}
