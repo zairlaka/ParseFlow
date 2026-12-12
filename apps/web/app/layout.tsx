@@ -1,8 +1,16 @@
 import type { Metadata } from 'next';
+import { IBM_Plex_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/app-shell';
 import { AppQueryProvider } from '@/lib/query';
 import './globals.css';
+
+const plex = IBM_Plex_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-plex',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'ParseFlow | Construction Document Intelligence',
@@ -11,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB">
+    <html lang="en-GB" className={plex.variable}>
       <body>
         <AppQueryProvider>
           <AppShell>{children}</AppShell>

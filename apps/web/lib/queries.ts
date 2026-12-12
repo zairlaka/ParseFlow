@@ -15,7 +15,7 @@ import {
   FlagListSchema,
   NoteSchema,
 } from './schemas';
-import { DocumentSchema } from '@parseflow/shared';
+import { DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
 
 export const projectsQueryKey = ['projects'] as const;
 export const settingsQueryKey = ['settings'] as const;
@@ -25,6 +25,7 @@ export const fieldsKey = (id: string) => ['fields', id] as const;
 export const flagsKey = (id: string, status?: 'open' | 'resolved') => ['flags', id, status ?? 'all'] as const;
 export const flagKey = (id: string, flagId: string) => ['flag', id, flagId] as const;
 export const activityKey = (id: string) => ['activity', id] as const;
+export const pagesKey = (id: string, documentId: string) => ['pages', id, documentId] as const;
 
 export type AiModeChoice = 'disabled' | 'fallback' | 'enhanced' | null;
 
@@ -52,4 +53,12 @@ export const updateAiSettings = (patch: AiSettingsPatch, adminToken: string) =>
 /** Export is a file download. The browser fetches it directly, so the server's Content-Disposition is honoured. */
 export function exportUrl(id: string, format: 'json' | 'csv'): string {
   return `${API_BASE_URL}/api/projects/${id}/export?format=${format}`;
+}
+
+export const listPages = (id: string, documentId: string) =>
+  apiRequest(`/api/projects/${id}/documents/${documentId}/pages`, z.array(DocumentPageSchema));
+
+/** The browser opens this URL directly. Inline shows PDFs and images in the page; without it the file downloads. */
+export function documentFileUrl(id: string, documentId: string, inline: boolean): string {
+  return `${API_BASE_URL}/api/projects/${id}/documents/${documentId}/file${inline ? '?disposition=inline' : ''}`;
 }

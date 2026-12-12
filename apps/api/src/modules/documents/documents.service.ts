@@ -7,7 +7,7 @@ import type { Document as DocumentRow } from '../../generated/prisma/client.js';
 import type { Db } from '../../db/client.js';
 import { errors } from '../../common/errors.js';
 import type { Logger } from '../../common/logger.js';
-import type { Document as DocumentDto } from '@parseflow/shared';
+import type { Document as DocumentDto, DocumentPage as DocumentPageDto } from '@parseflow/shared';
 import { DocumentTypeSchema, DocumentStatusSchema } from '@parseflow/shared';
 import type { Principal } from '../access/principal.js';
 import { AccessPolicy } from '../access/policy.js';
@@ -73,6 +73,7 @@ export interface DocumentsService {
   list(p: Principal, projectId: string): Promise<DocumentDto[]>;
   get(p: Principal, projectId: string, documentId: string): Promise<DocumentDto>;
   openOriginal(p: Principal, projectId: string, documentId: string): Promise<DocumentDownload>;
+  pages(p: Principal, projectId: string, documentId: string): Promise<DocumentPageDto[]>;
   remove(p: Principal, projectId: string, documentId: string): Promise<void>;
   reprocess(p: Principal, projectId: string, documentId: string): Promise<DocumentDto>;
 }
@@ -209,6 +210,24 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       return toDocumentDto(await loadDocument(projectId, documentId));
     },
 
+    async pages(p, projectId, documentId) {
+      assertCanRead(p);
+      const row = await loadDocument(projectId, documentId);
+      return db.documentPage.findMany({
+        where: { documentId: row.id },
+        orderBy: { pageNumber: 'asc' },
+        select: {
+          pageNumber: true,
+          text: true,
+          width: true,
+          height: true,
+          parserName: true,
+          ocrEngine: true,
+          ocrApplied: true,
+          ocrConfidence: true,
+        },
+      });
+    },
     async openOriginal(p, projectId, documentId) {
       assertCanRead(p);
       const row = await loadDocument(projectId, documentId);

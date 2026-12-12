@@ -33,9 +33,10 @@ interface Props {
   projectId: string;
   flag: FlagDetail;
   onClose: () => void;
+  onOpenSource?: (documentId: string, page?: number) => void;
 }
 
-export function ReviewDialog({ projectId, flag, onClose }: Props) {
+export function ReviewDialog({ projectId, flag, onClose, onOpenSource }: Props) {
   const queryClient = useQueryClient();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -49,13 +50,8 @@ export function ReviewDialog({ projectId, flag, onClose }: Props) {
   });
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
     dialogRef.current?.querySelector<HTMLElement>('textarea')?.focus();
-    return () => { window.removeEventListener('keydown', onKey); };
-  }, [onClose]);
+  }, []);
 
   async function refreshAll() {
     await Promise.all([
@@ -112,7 +108,19 @@ export function ReviewDialog({ projectId, flag, onClose }: Props) {
   const readOnly = flag.status === 'resolved';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-foreground/35 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        // Handled here rather than on the window, so Escape closes the source sheet first when it is open.
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="mt-10 w-full max-w-2xl rounded-lg border border-border bg-card p-6 shadow-lg">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -142,11 +150,25 @@ export function ReviewDialog({ projectId, flag, onClose }: Props) {
                     <span className="font-medium tabular-nums">{c.value}</span>
                     <span className="text-muted-foreground"> · {c.document}{c.page ? `, page ${String(c.page)}` : ''}</span>
                   </span>
-                  {!readOnly && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => { chooseCandidate(c.extractedFieldId ?? ''); }}>
-                      Use this value
-                    </Button>
-                  )}
+                  <div className="flex shrink-0 gap-1">
+                    {onOpenSource && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          onOpenSource(c.documentId, c.page ?? undefined);
+                        }}
+                      >
+                        View source
+                      </Button>
+                    )}
+                    {!readOnly && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => { chooseCandidate(c.extractedFieldId ?? ''); }}>
+                        Use this value
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

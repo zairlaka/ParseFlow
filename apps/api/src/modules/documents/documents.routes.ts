@@ -11,7 +11,12 @@ export interface DocumentsRouterOptions {
   maxBytes: number;
   maxFiles: number;
   storage: DocumentStorageProvider;
+  /** The only origin allowed to embed an inline preview, for example https://parseflow.example.com. */
+  frontendOrigin: string;
 }
+
+/** Types a browser can show inline. Everything else is always sent as a download. */
+const INLINE_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg']);
 
 /** Route params from the mounted path. Express types params per-route, so read them through one typed helper. */
 function paramsOf(req: Request): { projectId: string; documentId: string } {
@@ -86,6 +91,11 @@ export function documentsRouter(service: DocumentsService, opts: DocumentsRouter
     res.json({ data: await service.get(principalOf(req), projectId, documentId) });
   });
 
+  router.get('/:documentId/pages', async (req, res) => {
+    const { projectId, documentId } = paramsOf(req);
+    res.json({ data: await service.pages(principalOf(req), projectId, documentId) });
+  });
+
   router.get('/:documentId/file', async (req, res) => {
     const principal = principalOf(req);
     const { projectId, documentId } = paramsOf(req);
@@ -101,9 +111,18 @@ export function documentsRouter(service: DocumentsService, opts: DocumentsRouter
       return;
     }
     const file = await service.openOriginal(principal, projectId, documentId);
+    const inline = req.query.disposition === 'inline' && INLINE_TYPES.has(file.mimeType);
+    const safeName = file.filename.replace(/"/g, '');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `attachment; filename="${file.filename.replace(/"/g, '')}"`);
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${safeName}"`);
+    if (inline) {
+      // The file is untrusted. Its content may not run scripts, load anything, or be framed by any origin but ours.
+      res.setHeader(
+        'Content-Security-Policy',
+        `default-src 'none'; style-src 'unsafe-inline'; plugin-types application/pdf; frame-ancestors ${opts.frontendOrigin}`,
+      );
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     file.stream.on('error', () => res.destroy());

@@ -84,6 +84,18 @@ export type Project = z.infer<typeof ProjectSchema>;
 
 // ---- Documents
 
+export const DocumentPageSchema = z.object({
+  pageNumber: z.number().int(),
+  text: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  parserName: z.string(),
+  ocrEngine: z.string().nullable(),
+  ocrApplied: z.boolean(),
+  ocrConfidence: z.number().nullable(),
+});
+export type DocumentPage = z.infer<typeof DocumentPageSchema>;
+
 export const DocumentSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),

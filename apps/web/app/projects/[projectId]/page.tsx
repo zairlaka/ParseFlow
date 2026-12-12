@@ -1,21 +1,31 @@
 'use client';
 
-import { use, useState } from 'react';
+import { use, useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { ActivityPanel } from '@/components/project/activity-panel';
 import { DocumentsPanel } from '@/components/project/documents-panel';
 import { FieldsPanel } from '@/components/project/fields-panel';
 import { FlagsPanel } from '@/components/project/flags-panel';
 import { OverviewPanel } from '@/components/project/overview-panel';
-import { exportUrl, getProject, listDocuments, listFields, listFlags, projectKey, documentsKey, fieldsKey, flagsKey } from '@/lib/queries';
+import { DocumentPreview, type SourceRequest } from '@/components/preview/document-preview';
+import {
+  documentsKey,
+  exportUrl,
+  fieldsKey,
+  flagsKey,
+  getProject,
+  listDocuments,
+  listFields,
+  listFlags,
+  projectKey,
+} from '@/lib/queries';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'documents', label: 'Documents' },
-  { id: 'fields', label: 'Extracted data' },
-  { id: 'flags', label: 'Review findings' },
+  { id: 'fields', label: 'Extracted values' },
+  { id: 'flags', label: 'Findings' },
   { id: 'activity', label: 'Activity' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -23,12 +33,20 @@ type TabId = (typeof TABS)[number]['id'];
 export default function ProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = use(params);
   const [tab, setTab] = useState<TabId>('overview');
+  const [source, setSource] = useState<SourceRequest | null>(null);
 
   const project = useQuery({ queryKey: projectKey(projectId), queryFn: () => getProject(projectId) });
   const documents = useQuery({ queryKey: documentsKey(projectId), queryFn: () => listDocuments(projectId), refetchInterval: 4000 });
   const fields = useQuery({ queryKey: fieldsKey(projectId), queryFn: () => listFields(projectId) });
   const openFlags = useQuery({ queryKey: flagsKey(projectId, 'open'), queryFn: () => listFlags(projectId, 'open') });
   const resolvedFlags = useQuery({ queryKey: flagsKey(projectId, 'resolved'), queryFn: () => listFlags(projectId, 'resolved') });
+
+  const openSource = useCallback((documentId: string, page?: number) => {
+    setSource(page === undefined ? { documentId } : { documentId, page });
+  }, []);
+  const closeSource = useCallback(() => {
+    setSource(null);
+  }, []);
 
   if (project.isPending) return <p className="text-sm text-muted-foreground">Loading project…</p>;
   if (project.isError) {
@@ -39,15 +57,15 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
     );
   }
   const p = project.data;
+  const documentList = documents.data ?? [];
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{p.name}</h1>
           <p className="text-sm text-muted-foreground">
-            {p.projectNumber ? `${p.projectNumber} · ` : ''}
-            {p.location ?? 'Location not set'}
+            {[p.projectNumber, p.location].filter(Boolean).join(' · ') || 'No project number or location yet'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -64,9 +82,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
         </div>
       </header>
 
-      <nav aria-label="Project sections">
-        <div role="tablist" aria-label="Project sections" className="flex flex-wrap gap-1 border-b border-border">
-          {TABS.map((t) => (
+      <div role="tablist" aria-label="Project sections" className="flex gap-6 overflow-x-auto border-b border-border">
+        {TABS.map((t) => {
+          const count = t.id === 'flags' ? openFlags.data?.length ?? 0 : 0;
+          return (
             <button
               key={t.id}
               role="tab"
@@ -74,45 +93,47 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
               aria-selected={tab === t.id}
               aria-controls={`panel-${t.id}`}
               tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => { setTab(t.id); }}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
-                tab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+              onClick={() => {
+                setTab(t.id);
+              }}
+              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 pb-2.5 text-sm ${
+                tab === t.id ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
             >
               {t.label}
-              {t.id === 'flags' && openFlags.data && openFlags.data.length > 0 && (
-                <span className="ml-2 rounded-full bg-destructive px-2 py-0.5 text-xs text-destructive-foreground tabular-nums">
-                  {openFlags.data.length}
-                </span>
-              )}
+              {count > 0 && <span className="rounded-sm bg-danger-subtle px-1.5 text-xs font-medium text-destructive tabular-nums">{count}</span>}
             </button>
-          ))}
-        </div>
-      </nav>
+          );
+        })}
+      </div>
 
       <section role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'overview' && (
           <OverviewPanel
             project={p}
-            documents={documents.data ?? []}
+            documents={documentList}
             openFindings={openFlags.data?.length ?? 0}
             resolvedFindings={resolvedFlags.data?.length ?? 0}
             fieldCount={fields.data?.length ?? 0}
           />
         )}
-        {tab === 'documents' && <DocumentsPanel projectId={projectId} documents={documents.data ?? []} />}
-        {tab === 'fields' && <FieldsPanel fields={fields.data ?? []} documents={documents.data ?? []} />}
-        {tab === 'flags' && <FlagsPanel projectId={projectId} />}
+        {tab === 'documents' && (
+          <DocumentsPanel projectId={projectId} documents={documentList} onPreview={(id) => { openSource(id); }} />
+        )}
+        {tab === 'fields' && <FieldsPanel fields={fields.data ?? []} documents={documentList} onOpenSource={openSource} />}
+        {tab === 'flags' && <FlagsPanel projectId={projectId} onOpenSource={openSource} />}
         {tab === 'activity' && <ActivityPanel projectId={projectId} />}
       </section>
 
-      {tab === 'overview' && fields.data && fields.data.length > 0 && (
-        <Card>
-          <CardContent className="pt-5 text-xs text-muted-foreground">
-            Export files keep the original extracted value, any reviewer correction, and the effective value side by side. Values are not verified facts
-            until their findings have been reviewed.
-          </CardContent>
-        </Card>
+      {source && (
+        <DocumentPreview
+          projectId={projectId}
+          documents={documentList}
+          fields={fields.data ?? []}
+          source={source}
+          onSourceChange={setSource}
+          onClose={closeSource}
+        />
       )}
     </div>
   );

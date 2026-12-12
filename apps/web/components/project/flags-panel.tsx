@@ -13,9 +13,10 @@ import { ReviewDialog } from './review-dialog';
 
 interface Props {
   projectId: string;
+  onOpenSource: (documentId: string, page?: number) => void;
 }
 
-export function FlagsPanel({ projectId }: Props) {
+export function FlagsPanel({ projectId, onOpenSource }: Props) {
   const [status, setStatus] = useState<'open' | 'resolved' | 'all'>('open');
   const [openId, setOpenId] = useState<string | null>(null);
   // Stable, so the dialog's focus handling does not re-run on every render of this panel.
@@ -88,7 +89,7 @@ export function FlagsPanel({ projectId }: Props) {
       </CardContent>
 
       {openId && detail.data && (
-        <ReviewDialog projectId={projectId} flag={detail.data} onClose={closeDialog} />
+        <ReviewDialog projectId={projectId} flag={detail.data} onClose={closeDialog} onOpenSource={onOpenSource} />
       )}
       {openId && detail.isPending && (
         <p role="status" className="sr-only">

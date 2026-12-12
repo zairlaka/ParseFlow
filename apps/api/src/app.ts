@@ -79,6 +79,7 @@ export function createApp(deps: AppDeps): Express {
       maxBytes: config.uploads.maxBytes,
       maxFiles: config.uploads.maxFiles,
       storage: services.storage,
+      frontendOrigin: new URL(config.frontendUrl).origin,
     }),
   );
   app.use('/api/settings', sensitiveLimiter, settingsRouter(services.settings));

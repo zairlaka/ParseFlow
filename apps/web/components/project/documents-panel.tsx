@@ -6,16 +6,18 @@ import type { Document } from '@parseflow/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ApiRequestError, API_BASE_URL } from '@/lib/api';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ApiRequestError } from '@/lib/api';
 import { formatBytes, formatDateTime } from '@/lib/format';
+import { activityKey, documentFileUrl, documentsKey, fieldsKey, flagsKey, reprocessDocument } from '@/lib/queries';
 import { DOCUMENT_STATUS_LABEL, DOCUMENT_STATUS_TONE } from '@/lib/labels';
-import { documentsKey, fieldsKey, flagsKey, reprocessDocument, activityKey } from '@/lib/queries';
 import { ACCEPTED_EXTENSIONS, splitByExtension, uploadDocuments } from '@/lib/upload';
 import type { UploadItem } from '@/lib/schemas';
 
 interface Props {
   projectId: string;
   documents: Document[];
+  onPreview: (documentId: string) => void;
 }
 
 type Outcome = { key: string; text: string; tone: 'success' | 'warning' | 'danger' };
@@ -23,7 +25,7 @@ type Outcome = { key: string; text: string; tone: 'success' | 'warning' | 'dange
 function describe(item: UploadItem): Outcome {
   switch (item.status) {
     case 'accepted':
-      return { key: item.filename, text: 'Uploaded and queued for processing', tone: 'success' };
+      return { key: item.filename, text: 'Added. Processing starts now.', tone: 'success' };
     case 'duplicate':
       return { key: item.filename, text: `Already in this project. ${item.message}`, tone: 'warning' };
     case 'rejected':
@@ -31,13 +33,13 @@ function describe(item: UploadItem): Outcome {
   }
 }
 
-const TONE_CLASS: Record<Outcome['tone'], string> = {
-  success: 'text-emerald-800',
-  warning: 'text-amber-900',
+const OUTCOME_TEXT: Record<Outcome['tone'], string> = {
+  success: 'text-success',
+  warning: 'text-warning',
   danger: 'text-destructive',
 };
 
-export function DocumentsPanel({ projectId, documents }: Props) {
+export function DocumentsPanel({ projectId, documents, onPreview }: Props) {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -48,7 +50,7 @@ export function DocumentsPanel({ projectId, documents }: Props) {
   const reprocess = useMutation({
     mutationFn: (documentId: string) => reprocessDocument(projectId, documentId),
     onSuccess: async () => {
-      setNotice('The document has been queued for reprocessing.');
+      setNotice('Queued for reprocessing.');
       await refresh();
     },
     onError: (err) => {
@@ -69,7 +71,7 @@ export function DocumentsPanel({ projectId, documents }: Props) {
     const { accepted, unsupported } = splitByExtension(Array.from(list));
     const rejectedLocally: Outcome[] = unsupported.map((f) => ({
       key: `local-${f.name}`,
-      text: `${f.name} is not a supported type. Use PDF, Word (.docx), PNG, JPG or TIFF.`,
+      text: 'Not a supported type. Use PDF, Word, PNG, JPG or TIFF.',
       tone: 'danger',
     }));
     setNotice(null);
@@ -90,19 +92,19 @@ export function DocumentsPanel({ projectId, documents }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Upload documents</CardTitle>
+          <CardTitle>Add documents</CardTitle>
           <CardDescription>
-            Drop files here or choose them. Accepted types: {ACCEPTED_EXTENSIONS.join(', ')}. Each file is checked by its content, not its name.
+            PDF, Word, PNG, JPG or TIFF. Each file is checked by its content, not its name. Up to 10 files at a time.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div
             role="button"
             tabIndex={0}
-            aria-label="Choose files to upload, or drop them here"
+            aria-label="Choose files to add, or drop them here"
             onClick={() => inputRef.current?.click()}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -114,18 +116,20 @@ export function DocumentsPanel({ projectId, documents }: Props) {
               e.preventDefault();
               setDragging(true);
             }}
-            onDragLeave={() => { setDragging(false); }}
+            onDragLeave={() => {
+              setDragging(false);
+            }}
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
               void handleFiles(e.dataTransfer.files);
             }}
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-10 text-center text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              dragging ? 'border-primary bg-accent' : 'border-border'
+            className={`flex cursor-pointer flex-col items-center justify-center rounded border border-dashed px-6 py-8 text-center text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+              dragging ? 'border-primary bg-accent' : 'border-input bg-card'
             }`}
           >
-            <p className="font-medium">Drop documents here, or click to choose</p>
-            <p className="mt-1 text-muted-foreground">Several files can be sent at once.</p>
+            <p className="font-medium">Drop files here, or choose files</p>
+            <p className="mt-1 text-muted-foreground">Accepted: {ACCEPTED_EXTENSIONS.join(', ')}</p>
             <input
               ref={inputRef}
               type="file"
@@ -133,7 +137,9 @@ export function DocumentsPanel({ projectId, documents }: Props) {
               accept={ACCEPTED_EXTENSIONS.map((e) => `.${e}`).join(',')}
               className="sr-only"
               aria-label="Document files"
-              onClick={(e) => { e.stopPropagation(); }}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
               onChange={(e) => {
                 if (e.target.files) void handleFiles(e.target.files);
               }}
@@ -142,25 +148,21 @@ export function DocumentsPanel({ projectId, documents }: Props) {
 
           {progress !== null && (
             <div aria-live="polite" className="space-y-1">
-              <p className="text-sm">Sending files… {Math.round(progress * 100)}%</p>
-              <div className="h-2 w-full overflow-hidden rounded bg-muted">
-                <div className="h-full bg-primary transition-[width]" style={{ width: `${String(Math.round(progress * 100))}%` }} />
+              <p className="text-sm">Sending files, {Math.round(progress * 100)}%</p>
+              <div className="h-1.5 w-full overflow-hidden rounded bg-muted">
+                <div className="h-full bg-primary" style={{ width: `${String(Math.round(progress * 100))}%` }} />
               </div>
             </div>
           )}
 
-          {notice && (
-            <p role="status" className="text-sm">
-              {notice}
-            </p>
-          )}
+          {notice && <p role="status" className="text-sm">{notice}</p>}
 
           {outcomes.length > 0 && (
-            <ul aria-label="Upload results" className="divide-y divide-border rounded-md border border-border text-sm">
+            <ul aria-label="Upload results" className="divide-y divide-border rounded border border-border text-sm">
               {outcomes.map((o) => (
-                <li key={o.key} className="flex items-start justify-between gap-3 px-3 py-2">
+                <li key={o.key} className="flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:justify-between sm:gap-4">
                   <span className="font-medium">{o.key.replace(/^local-/, '')}</span>
-                  <span className={TONE_CLASS[o.tone]}>{o.text}</span>
+                  <span className={OUTCOME_TEXT[o.tone]}>{o.text}</span>
                 </li>
               ))}
             </ul>
@@ -168,67 +170,77 @@ export function DocumentsPanel({ projectId, documents }: Props) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Documents</CardTitle>
-          <CardDescription>Status updates as each document is parsed, extracted and checked.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {documents.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No documents yet. Upload some above to start.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th scope="col" className="py-2 pr-3 font-medium">Document</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Type</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Status</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Pages</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Uploaded</th>
-                    <th scope="col" className="py-2 font-medium"><span className="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {documents.map((d) => (
-                    <tr key={d.id}>
-                      <td className="py-2 pr-3">
-                        <p className="font-medium">{d.originalFilename}</p>
-                        <p className="text-xs text-muted-foreground">{formatBytes(d.sizeBytes)} · {d.parserName ?? 'not parsed yet'}</p>
-                        {d.errorMessage && (
-                          // Only a failed document is an error. Other messages are notes, such as an OCR engine fallback.
-                          <p className={`text-xs ${d.status === 'failed' ? 'text-destructive' : 'text-amber-900'}`}>{d.errorMessage}</p>
-                        )}
-                      </td>
-                      <td className="py-2 pr-3">{d.documentType ? d.documentType.replace(/_/g, ' ') : 'Not classified'}</td>
-                      <td className="py-2 pr-3">
-                        <Badge tone={DOCUMENT_STATUS_TONE[d.status] ?? 'neutral'}>{DOCUMENT_STATUS_LABEL[d.status] ?? d.status}</Badge>
-                      </td>
-                      <td className="py-2 pr-3 tabular-nums">{d.pageCount ?? '–'}</td>
-                      <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(d.createdAt)}</td>
-                      <td className="py-2 text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button asChild variant="ghost" size="sm">
-                            <a href={`${API_BASE_URL}/api/projects/${projectId}/documents/${d.id}/file`}>Original</a>
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing'}
-                            onClick={() => { reprocess.mutate(d.id); }}
-                          >
-                            Reprocess
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <section aria-labelledby="documents-heading">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 id="documents-heading" className="text-base font-semibold">
+            Documents
+          </h2>
+          <span className="text-sm text-muted-foreground tabular-nums">{String(documents.length)} in this project</span>
+        </div>
+        {documents.length === 0 ? (
+          <p className="rounded border border-border bg-card px-5 py-8 text-sm text-muted-foreground">
+            No documents yet. Add some above, and they will appear here as they are read.
+          </p>
+        ) : (
+          <div className="rounded border border-border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Document</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Pages</TableHead>
+                  <TableHead>Added</TableHead>
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {documents.map((d) => (
+                  <TableRow key={d.id}>
+                    <TableCell>
+                      <p className="font-medium">{d.originalFilename}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatBytes(d.sizeBytes)} · {d.parserName ?? 'Not yet read'}
+                      </p>
+                      {d.errorMessage && (
+                        <p className={`mt-1 text-xs ${d.status === 'failed' ? 'text-destructive' : 'text-warning'}`}>{d.errorMessage}</p>
+                      )}
+                    </TableCell>
+                    <TableCell>{d.documentType ? d.documentType.replace(/_/g, ' ') : 'Not classified'}</TableCell>
+                    <TableCell>
+                      <Badge tone={DOCUMENT_STATUS_TONE[d.status] ?? 'neutral'}>{DOCUMENT_STATUS_LABEL[d.status] ?? d.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{d.pageCount ?? '–'}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatDateTime(d.createdAt)}</TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <Button variant="outline" size="sm" onClick={() => { onPreview(d.id); }}>
+                          View
+                        </Button>
+                        <Button asChild variant="ghost" size="sm">
+                          <a href={documentFileUrl(projectId, d.id, false)}>Download</a>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing'}
+                          onClick={() => {
+                            reprocess.mutate(d.id);
+                          }}
+                        >
+                          Reprocess
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
