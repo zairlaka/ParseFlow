@@ -7,6 +7,8 @@ interface SheetProps {
   title: string;
   description?: string;
   onClose: () => void;
+  /** Controls shown before Close in the header. */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
@@ -14,7 +16,7 @@ interface SheetProps {
  * A full-height panel that slides in from the right. Escape and a click on the backdrop close it.
  * Keys are handled on the panel itself, so Escape closes the topmost layer only, not the one beneath.
  */
-export function Sheet({ title, description, onClose, children }: SheetProps) {
+export function Sheet({ title, description, onClose, actions, children }: SheetProps) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -48,9 +50,12 @@ export function Sheet({ title, description, onClose, children }: SheetProps) {
             </h2>
             {description && <p className="truncate text-sm text-muted-foreground">{description}</p>}
           </div>
-          <Button ref={closeRef} variant="outline" size="sm" onClick={onClose}>
-            Close
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {actions}
+            <Button ref={closeRef} variant="outline" size="sm" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </header>
         <div className="min-h-0 flex-1">{children}</div>
       </div>

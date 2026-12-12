@@ -11,47 +11,39 @@ const NAV = [
   { href: '/settings', label: 'Settings' },
 ] as const;
 
+/**
+ * One top bar, then the work. A side rail would take width from the tables, which are the main thing
+ * reviewers read, so navigation sits in a single row and the content uses the full window.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href));
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col border-r border-border bg-card md:flex">
-        <div className="px-5 pb-6 pt-6">
-          <p className="text-base font-semibold tracking-tight">ParseFlow</p>
-          <p className="text-sm text-muted-foreground">Project documents</p>
-        </div>
-        <nav aria-label="Primary" className="flex flex-col">
-          {NAV.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={isActive(href) ? 'page' : undefined}
-              className={cn(
-                'border-l-2 px-5 py-2 text-sm text-muted-foreground hover:text-foreground',
-                isActive(href) ? 'border-primary font-medium text-foreground' : 'border-transparent',
-              )}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-border bg-card px-5 py-3 md:hidden">
-          <span className="text-base font-semibold">ParseFlow</span>
-          <nav aria-label="Primary mobile" className="flex gap-4 text-sm">
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-border bg-card">
+        <div className="flex h-12 items-center gap-8 px-5 md:px-8">
+          <Link href="/" className="text-sm font-semibold tracking-tight">
+            ParseFlow
+          </Link>
+          <nav aria-label="Primary" className="flex items-center gap-1">
             {NAV.map(({ href, label }) => (
-              <Link key={href} href={href} className={cn(isActive(href) ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+              <Link
+                key={href}
+                href={href}
+                aria-current={isActive(href) ? 'page' : undefined}
+                className={cn(
+                  'rounded-sm px-2.5 py-1.5 text-sm',
+                  isActive(href) ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
                 {label}
               </Link>
             ))}
           </nav>
-        </header>
-        <main className="w-full max-w-6xl flex-1 px-5 py-8 md:px-10">{children}</main>
-      </div>
+        </div>
+      </header>
+      <main className="w-full flex-1 px-5 py-6 md:px-8">{children}</main>
     </div>
   );
 }

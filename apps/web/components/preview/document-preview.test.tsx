@@ -157,4 +157,38 @@ describe('DocumentPreview', () => {
     renderPreview({ documents: [], source: { documentId: PDF_DOC } });
     expect(screen.getByRole('dialog', { name: 'Document not found' })).toBeInTheDocument();
   });
+
+  it('moves to the next and previous file, starting each on its first page', async () => {
+    const user = userEvent.setup();
+    const docs = [
+      documentOf({ id: PDF_DOC, originalFilename: 'construction_contract.pdf' }),
+      documentOf({ id: DOCX_DOC, originalFilename: 'project_specifications.docx', extension: 'docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+    ];
+    const { onSourceChange } = renderPreview({ documents: docs, source: { documentId: PDF_DOC, page: 2 } });
+
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous file' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Next file' }));
+    expect(onSourceChange).toHaveBeenLastCalledWith({ documentId: DOCX_DOC });
+  });
+
+  it('moves between files with the [ and ] keys, but not while a field has focus', async () => {
+    const user = userEvent.setup();
+    const docs = [
+      documentOf({ id: PDF_DOC }),
+      documentOf({ id: DOCX_DOC, originalFilename: 'project_specifications.docx', extension: 'docx' }),
+    ];
+    const { onSourceChange } = renderPreview({ documents: docs, source: { documentId: PDF_DOC } });
+
+    await user.keyboard(']');
+    expect(onSourceChange).toHaveBeenLastCalledWith({ documentId: DOCX_DOC });
+
+    // Typing a bracket into a field must not switch the file away from under the reviewer.
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    await user.keyboard(']');
+    expect(onSourceChange).toHaveBeenCalledTimes(1);
+    input.remove();
+  });
 });

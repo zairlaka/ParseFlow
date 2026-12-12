@@ -34,12 +34,56 @@ interface Props {
 }
 
 export function DocumentPreview({ projectId, documents, fields, source, onSourceChange, onClose }: Props) {
-  const doc = documents.find((d) => d.id === source.documentId);
+  const index = documents.findIndex((d) => d.id === source.documentId);
+  const doc = index >= 0 ? documents[index] : undefined;
+  const previous = index > 0 ? documents[index - 1] : undefined;
+  const next = index >= 0 && index < documents.length - 1 ? documents[index + 1] : undefined;
+
+  // Switching file starts it on its first page, so the reviewer never sees a stale page number.
+  const go = (target: Document | undefined) => {
+    if (target) onSourceChange({ documentId: target.id });
+  };
+
+  // [ and ] move between files. They are ignored while a field has focus, so typing is never interrupted.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (e.key === '[' && previous) {
+        e.preventDefault();
+        onSourceChange({ documentId: previous.id });
+      } else if (e.key === ']' && next) {
+        e.preventDefault();
+        onSourceChange({ documentId: next.id });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [previous, next, onSourceChange]);
+
+  const fileNav = documents.length > 1 && doc ? (
+    <div className="flex items-center gap-1" role="group" aria-label="Other files">
+      <Button variant="outline" size="sm" disabled={!previous} onClick={() => { go(previous); }} aria-keyshortcuts="[">
+        Previous file
+      </Button>
+      <span className="px-1 text-sm tabular-nums text-muted-foreground" aria-live="polite">
+        {index + 1} of {documents.length}
+      </span>
+      <Button variant="outline" size="sm" disabled={!next} onClick={() => { go(next); }} aria-keyshortcuts="]">
+        Next file
+      </Button>
+    </div>
+  ) : null;
+
   return (
     <Sheet
       title={doc?.originalFilename ?? 'Document not found'}
       description={doc ? describeDocument(doc) : 'It may have been removed from this project.'}
       onClose={onClose}
+      actions={fileNav}
     >
       {doc && (
         <PreviewBody projectId={projectId} doc={doc} fields={fields} source={source} onSourceChange={onSourceChange} />

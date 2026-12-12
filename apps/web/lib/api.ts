@@ -22,7 +22,6 @@ export class ApiRequestError extends Error {
 interface RequestOptions<TBody> {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: TBody;
-  adminToken?: string;
   userEmail?: string;
 }
 
@@ -33,7 +32,6 @@ export async function apiRequest<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (options.adminToken) headers.Authorization = `Bearer ${options.adminToken}`;
   if (options.userEmail) headers['X-User-Email'] = options.userEmail;
 
   const res = await fetch(`${API_BASE_URL}${path}`, {

@@ -47,8 +47,8 @@ export const reprocessDocument = (id: string, documentId: string) =>
   apiRequest(`/api/projects/${id}/documents/${documentId}/reprocess`, DocumentSchema, { method: 'POST' });
 export const setProjectAiMode = (id: string, aiMode: AiModeChoice) =>
   apiRequest(`/api/projects/${id}`, ProjectSchema, { method: 'PATCH', body: { aiMode } });
-export const updateAiSettings = (patch: AiSettingsPatch, adminToken: string) =>
-  apiRequest('/api/settings/ai', SettingsViewSchema, { method: 'PATCH', body: patch, adminToken });
+export const updateAiSettings = (patch: AiSettingsPatch) =>
+  apiRequest('/api/settings/ai', SettingsViewSchema, { method: 'PATCH', body: patch });
 
 /** Export is a file download. The browser fetches it directly, so the server's Content-Disposition is honoured. */
 export function exportUrl(id: string, format: 'json' | 'csv'): string {

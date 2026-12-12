@@ -211,6 +211,8 @@ export const SettingsViewSchema = z.object({
   ai: AiSettingsSchema,
   aiConfigured: z.boolean(),
   aiUnavailableReason: z.string().nullable(),
+  /** True when the server has ADMIN_API_TOKEN set, which allows AI settings to be changed. */
+  aiEditable: z.boolean(),
   ocr: z.object({
     provider: z.string(),
     model: z.string(),

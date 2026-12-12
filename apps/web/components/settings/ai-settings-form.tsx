@@ -6,14 +6,14 @@ import type { AiSettingsPatch, SettingsView } from '@parseflow/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiRequestError } from '@/lib/api';
-import { getAdminToken } from '@/lib/session';
 import { settingsQueryKey, updateAiSettings } from '@/lib/queries';
 
 interface Props {
   settings: SettingsView;
 }
 
-export const NO_TOKEN_MESSAGE = 'Add the administrator token above for this session before changing AI settings.';
+export const READ_ONLY_MESSAGE =
+  'These settings are read-only on this server. Set ADMIN_API_TOKEN in the server environment and restart the API to allow changes.';
 
 export function AiSettingsForm({ settings }: Props) {
   const queryClient = useQueryClient();
@@ -21,27 +21,22 @@ export function AiSettingsForm({ settings }: Props) {
   const [mode, setMode] = useState(settings.ai.mode);
   const [fallbackOnTimeout, setFallbackOnTimeout] = useState(settings.ai.fallbackOnTimeout);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const canEnable = settings.aiConfigured;
+
+  const editable = settings.aiEditable;
+  const canEnable = editable && settings.aiConfigured;
 
   const save = useMutation({
-    mutationFn: (patch: AiSettingsPatch) => {
-      const token = getAdminToken();
-      if (!token) throw new ApiRequestError(401, 'no_token', NO_TOKEN_MESSAGE);
-      return updateAiSettings(patch, token);
-    },
+    mutationFn: (patch: AiSettingsPatch) => updateAiSettings(patch),
     onSuccess: async (updated) => {
       setMessage({ tone: 'ok', text: 'AI settings saved.' });
       queryClient.setQueryData(settingsQueryKey, updated);
       await queryClient.invalidateQueries({ queryKey: settingsQueryKey });
     },
     onError: (err) => {
-      if (err instanceof ApiRequestError && err.status === 403) {
-        setMessage({ tone: 'error', text: 'This token does not have administrator access.' });
-      } else if (err instanceof ApiRequestError) {
-        setMessage({ tone: 'error', text: err.message });
-      } else {
-        setMessage({ tone: 'error', text: 'The settings could not be saved. Try again.' });
-      }
+      setMessage({
+        tone: 'error',
+        text: err instanceof ApiRequestError ? err.message : 'The settings could not be saved. Try again.',
+      });
     },
   });
 
@@ -50,18 +45,23 @@ export function AiSettingsForm({ settings }: Props) {
       <CardHeader>
         <CardTitle>AI extraction</CardTitle>
         <CardDescription>
-          AI is optional. It can only fill values that the rules did not find, and every AI value is marked for review. The API key is set on the server and is never shown here.
+          AI only fills values the rules did not find, and every AI value is marked for review. The API key stays on the server.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        {!canEnable && (
-          <p role="status" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
-            {settings.aiUnavailableReason ?? 'AI is not configured on this server.'}
+      <CardContent className="space-y-6">
+        {!editable && (
+          <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
+            {READ_ONLY_MESSAGE}
+          </p>
+        )}
+        {editable && !settings.aiConfigured && (
+          <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
+            {settings.aiUnavailableReason ?? 'No Gemini API key is configured on the server.'}
           </p>
         )}
 
         <form
-          className="space-y-5"
+          className="space-y-6"
           onSubmit={(e) => {
             e.preventDefault();
             setMessage(null);
@@ -74,15 +74,17 @@ export function AiSettingsForm({ settings }: Props) {
               className="mt-1"
               checked={enabled}
               disabled={!canEnable || save.isPending}
-              onChange={(e) => { setEnabled(e.target.checked); }}
+              onChange={(e) => {
+                setEnabled(e.target.checked);
+              }}
             />
             <span>
               <span className="font-medium">Use AI extraction</span>
-              <span className="block text-muted-foreground">Requires a key on the server. Off means rules only.</span>
+              <span className="block text-muted-foreground">Needs a Gemini key on the server. Off means rules only.</span>
             </span>
           </label>
 
-          <fieldset className="space-y-2" disabled={!enabled || save.isPending}>
+          <fieldset className="space-y-2" disabled={!editable || save.isPending}>
             <legend className="text-sm font-medium">Mode</legend>
             {(
               [
@@ -92,7 +94,16 @@ export function AiSettingsForm({ settings }: Props) {
               ] as const
             ).map(([value, label, help]) => (
               <label key={value} className="flex items-start gap-3 text-sm">
-                <input type="radio" name="ai-mode" value={value} checked={mode === value} className="mt-1" onChange={() => { setMode(value); }} />
+                <input
+                  type="radio"
+                  name="ai-mode"
+                  value={value}
+                  checked={mode === value}
+                  className="mt-1"
+                  onChange={() => {
+                    setMode(value);
+                  }}
+                />
                 <span>
                   <span className="font-medium">{label}</span>
                   <span className="block text-muted-foreground">{help}</span>
@@ -106,8 +117,10 @@ export function AiSettingsForm({ settings }: Props) {
               type="checkbox"
               className="mt-1"
               checked={fallbackOnTimeout}
-              disabled={save.isPending}
-              onChange={(e) => { setFallbackOnTimeout(e.target.checked); }}
+              disabled={!editable || save.isPending}
+              onChange={(e) => {
+                setFallbackOnTimeout(e.target.checked);
+              }}
             />
             <span>
               <span className="font-medium">Keep rule-based results when the model times out</span>
@@ -125,7 +138,7 @@ export function AiSettingsForm({ settings }: Props) {
             </p>
           )}
 
-          <Button type="submit" disabled={save.isPending}>
+          <Button type="submit" disabled={!editable || save.isPending}>
             {save.isPending ? 'Saving…' : 'Save AI settings'}
           </Button>
         </form>

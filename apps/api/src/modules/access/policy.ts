@@ -12,9 +12,6 @@ export const AccessPolicy = {
   canReview(p: Principal): boolean {
     return p.role === 'ADMIN' || p.role === 'REVIEWER';
   },
-  canManageSettings(p: Principal): boolean {
-    return p.role === 'ADMIN';
-  },
   assertCanWrite(p: Principal): void {
     if (!AccessPolicy.canWriteProject(p)) throw errors.forbidden();
   },
@@ -23,8 +20,5 @@ export const AccessPolicy = {
   },
   assertCanReview(p: Principal): void {
     if (!AccessPolicy.canReview(p)) throw errors.forbidden();
-  },
-  assertCanManageSettings(p: Principal): void {
-    if (!AccessPolicy.canManageSettings(p)) throw errors.forbidden('Administrator access is required to change settings');
   },
 };

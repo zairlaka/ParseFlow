@@ -3,7 +3,6 @@ import type { AppConfig } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
 import { errors } from '../../common/errors.js';
 import type { Principal } from '../access/principal.js';
-import { AccessPolicy } from '../access/policy.js';
 import type { AuditService } from '../audit/audit.service.js';
 
 const AI_KEY = 'ai';
@@ -23,6 +22,8 @@ export function createSettingsService(deps: { db: Db; config: AppConfig; audit: 
   const { db, config, audit } = deps;
 
   const aiConfigured = Boolean(config.ai.apiKey);
+  // Editing is switched on by the server operator, who sets ADMIN_API_TOKEN. Without it the settings are read-only.
+  const aiEditable = Boolean(config.adminToken);
 
   function defaultAi(): AiSettings {
     return {
@@ -53,6 +54,7 @@ export function createSettingsService(deps: { db: Db; config: AppConfig; audit: 
       ai: aiConfigured ? ai : { ...ai, enabled: false, mode: 'disabled' },
       aiConfigured,
       aiUnavailableReason: reason,
+      aiEditable,
       ocr: {
         provider: config.ocr.provider,
         model: config.ocr.model,
@@ -72,7 +74,9 @@ export function createSettingsService(deps: { db: Db; config: AppConfig; audit: 
     effectiveAi,
 
     async updateAi(p, patch) {
-      AccessPolicy.assertCanManageSettings(p);
+      if (!aiEditable) {
+        throw errors.forbidden('AI settings are read-only on this server. Set ADMIN_API_TOKEN in the server environment to allow changes.');
+      }
       if (patch.enabled === true && !aiConfigured) {
         throw errors.serviceUnavailable('AI cannot be enabled: no Gemini API key is configured on the server.');
       }

@@ -68,8 +68,21 @@ describe('settings API', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/apiKey|GEMINI_API_KEY=|secret/i);
   });
 
-  it('refuses to change AI settings without the admin token', async () => {
-    await request(t.app).patch('/api/settings/ai').send({ mode: 'fallback' }).expect(403);
+  it('reports the settings as editable when the server has an admin token', async () => {
+    const res = await request(t.app).get('/api/settings').expect(200);
+    expect(res.body.data.aiEditable).toBe(true);
+  });
+
+  it('keeps the settings read-only, and says why, when the server has no admin token', async () => {
+    const readOnly = createTestApp({ ADMIN_API_TOKEN: '' });
+    try {
+      const view = await request(readOnly.app).get('/api/settings').expect(200);
+      expect(view.body.data.aiEditable).toBe(false);
+      const res = await request(readOnly.app).patch('/api/settings/ai').send({ mode: 'fallback' }).expect(403);
+      expect(res.body.error.message).toMatch(/read-only.*ADMIN_API_TOKEN/);
+    } finally {
+      await readOnly.close();
+    }
   });
 
   it('refuses to enable AI when no API key is configured, even for an admin', async () => {
