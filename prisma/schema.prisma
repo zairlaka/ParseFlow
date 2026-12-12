@@ -325,9 +325,17 @@ model AiProcessingLog {
   outputTokens   Int?
   durationMs     Int?
   errorCode      String?
-  createdAt      DateTime     @default(now())
+  /** What the run did: how many values were requested, kept, and rejected, and why. Null for older rows. */
+  requestedCount   Int?
+  acceptedCount    Int?
+  rejectedCount    Int?
+  rejectionReasons Json?
+  /** Plain reason for a skipped run, for example "AI is off". Never document text. */
+  note             String?
+  createdAt        DateTime     @default(now())
 
   @@index([projectId, createdAt])
+  @@index([documentId, createdAt])
 }
 
 model AppSetting {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { Document } from '@parseflow/shared';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiRequestError } from '@/lib/api';
 import { formatBytes, formatDateTime } from '@/lib/format';
-import { activityKey, documentFileUrl, documentsKey, fieldsKey, flagsKey, reprocessDocument } from '@/lib/queries';
+import { activityKey, aiRunsKey, documentFileUrl, documentsKey, fieldsKey, flagsKey, listAiRuns, reprocessDocument } from '@/lib/queries';
+import { describeAiRun } from '@/lib/ai-run';
 import { DOCUMENT_STATUS_LABEL, DOCUMENT_STATUS_TONE } from '@/lib/labels';
 import { ACCEPTED_EXTENSIONS, splitByExtension, uploadDocuments } from '@/lib/upload';
 import type { UploadItem } from '@/lib/schemas';
@@ -17,6 +18,8 @@ import type { UploadItem } from '@/lib/schemas';
 interface Props {
   projectId: string;
   documents: Document[];
+  /** Number of rule-based values per document, so the reviewer can compare them with what AI added. */
+  ruleValues: Record<string, number>;
   onPreview: (documentId: string) => void;
 }
 
@@ -39,8 +42,10 @@ const OUTCOME_TEXT: Record<Outcome['tone'], string> = {
   danger: 'text-destructive',
 };
 
-export function DocumentsPanel({ projectId, documents, onPreview }: Props) {
+export function DocumentsPanel({ projectId, documents, ruleValues, onPreview }: Props) {
   const queryClient = useQueryClient();
+  const aiRuns = useQuery({ queryKey: aiRunsKey(projectId), queryFn: () => listAiRuns(projectId) });
+  const latestRun = new Map((aiRuns.data ?? []).map((r) => [r.documentId, r]));
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -61,6 +66,7 @@ export function DocumentsPanel({ projectId, documents, onPreview }: Props) {
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: documentsKey(projectId) }),
+      queryClient.invalidateQueries({ queryKey: aiRunsKey(projectId) }),
       queryClient.invalidateQueries({ queryKey: fieldsKey(projectId) }),
       queryClient.invalidateQueries({ queryKey: flagsKey(projectId) }),
       queryClient.invalidateQueries({ queryKey: activityKey(projectId) }),
@@ -190,6 +196,7 @@ export function DocumentsPanel({ projectId, documents, onPreview }: Props) {
                   <TableHead>Type</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Pages</TableHead>
+                  <TableHead>Extraction</TableHead>
                   <TableHead>Added</TableHead>
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -213,6 +220,12 @@ export function DocumentsPanel({ projectId, documents, onPreview }: Props) {
                       <Badge tone={DOCUMENT_STATUS_TONE[d.status] ?? 'neutral'}>{DOCUMENT_STATUS_LABEL[d.status] ?? d.status}</Badge>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{d.pageCount ?? '–'}</TableCell>
+                    <TableCell className="max-w-xs text-sm">
+                      {(() => {
+                        const info = describeAiRun(latestRun.get(d.id), ruleValues[d.id] ?? 0);
+                        return <span className={info.tone === 'warning' ? 'text-warning' : 'text-muted-foreground'}>{info.text}</span>;
+                      })()}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">{formatDateTime(d.createdAt)}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">

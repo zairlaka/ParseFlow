@@ -7,7 +7,7 @@ import type { Document as DocumentRow } from '../../generated/prisma/client.js';
 import type { Db } from '../../db/client.js';
 import { errors } from '../../common/errors.js';
 import type { Logger } from '../../common/logger.js';
-import type { Document as DocumentDto, DocumentPage as DocumentPageDto } from '@parseflow/shared';
+import type { AiRun, Document as DocumentDto, DocumentPage as DocumentPageDto } from '@parseflow/shared';
 import { DocumentTypeSchema, DocumentStatusSchema } from '@parseflow/shared';
 import type { Principal } from '../access/principal.js';
 import { AccessPolicy } from '../access/policy.js';
@@ -76,6 +76,8 @@ export interface DocumentsService {
   pages(p: Principal, projectId: string, documentId: string): Promise<DocumentPageDto[]>;
   remove(p: Principal, projectId: string, documentId: string): Promise<void>;
   reprocess(p: Principal, projectId: string, documentId: string): Promise<DocumentDto>;
+  /** Latest AI step per document in the project. Documents that never reached the AI step are absent. */
+  latestAiRuns(p: Principal, projectId: string): Promise<AiRun[]>;
 }
 
 export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsService {
@@ -196,6 +198,30 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
         await Promise.all(files.map((f) => discard(f.path)));
       }
       return results;
+    },
+
+    async latestAiRuns(p, projectId) {
+      assertCanRead(p);
+      await assertProject(projectId);
+      const rows = await db.aiProcessingLog.findMany({
+        where: { projectId, purpose: 'extraction', documentId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      });
+      const latest = new Map<string, AiRun>();
+      for (const r of rows) {
+        if (!r.documentId || latest.has(r.documentId)) continue;
+        latest.set(r.documentId, {
+          documentId: r.documentId,
+          status: r.status,
+          note: r.note,
+          requested: r.requestedCount,
+          accepted: r.acceptedCount,
+          rejected: r.rejectedCount,
+          createdAt: r.createdAt.toISOString(),
+        });
+      }
+      return [...latest.values()];
     },
 
     async list(p, projectId) {

@@ -15,12 +15,13 @@ import {
   FlagListSchema,
   NoteSchema,
 } from './schemas';
-import { DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
+import { AiRunSchema, DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
 
 export const projectsQueryKey = ['projects'] as const;
 export const settingsQueryKey = ['settings'] as const;
 export const projectKey = (id: string) => ['project', id] as const;
 export const documentsKey = (id: string) => ['documents', id] as const;
+export const aiRunsKey = (id: string) => ['ai-runs', id] as const;
 export const fieldsKey = (id: string) => ['fields', id] as const;
 export const flagsKey = (id: string, status?: 'open' | 'resolved') => ['flags', id, status ?? 'all'] as const;
 export const flagKey = (id: string, flagId: string) => ['flag', id, flagId] as const;
@@ -33,6 +34,7 @@ export const listProjects = () => apiRequest('/api/projects', z.array(ProjectSch
 export const getProject = (id: string) => apiRequest(`/api/projects/${id}`, ProjectSchema);
 export const getSettings = () => apiRequest('/api/settings', SettingsViewSchema);
 export const listDocuments = (id: string) => apiRequest(`/api/projects/${id}/documents`, DocumentListSchema);
+export const listAiRuns = (id: string) => apiRequest(`/api/projects/${id}/documents/ai-runs`, z.array(AiRunSchema));
 export const listFields = (id: string) => apiRequest(`/api/projects/${id}/fields`, z.array(FieldRowSchema));
 export const listFlags = (id: string, status?: 'open' | 'resolved') =>
   apiRequest(`/api/projects/${id}/flags${status ? `?status=${status}` : ''}`, FlagListSchema);

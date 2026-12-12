@@ -115,6 +115,18 @@ export const DocumentSchema = z.object({
 });
 export type Document = z.infer<typeof DocumentSchema>;
 
+/** The most recent AI step for one document: what it did, and why when it did nothing. */
+export const AiRunSchema = z.object({
+  documentId: z.uuid(),
+  status: z.enum(['succeeded', 'skipped', 'failed', 'timeout', 'rate_limited', 'invalid_output']),
+  note: z.string().nullable(),
+  requested: z.number().int().nullable(),
+  accepted: z.number().int().nullable(),
+  rejected: z.number().int().nullable(),
+  createdAt: z.string(),
+});
+export type AiRun = z.infer<typeof AiRunSchema>;
+
 export const DuplicateResponseSchema = z.object({
   error: z.literal('duplicate_document'),
   existingDocumentId: z.uuid(),

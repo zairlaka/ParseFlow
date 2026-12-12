@@ -83,21 +83,31 @@ export function createAiEnrichmentService(deps: {
     inputTokens?: number | null;
     outputTokens?: number | null;
     durationMs: number;
+    requested?: number;
+    accepted?: number;
+    rejected?: number;
+    rejectionReasons?: Record<string, number>;
+    note?: string;
   }): Promise<void> {
-    if (!provider) return;
+    const model = provider?.model ?? (await settings.effectiveAi()).model;
     await db.aiProcessingLog.create({
       data: {
         projectId: input.projectId,
         documentId: input.documentId,
         purpose: 'extraction',
-        provider: provider.name,
-        model: provider.model,
+        provider: provider?.name ?? 'none',
+        model,
         promptVersion: PROMPT_VERSION,
         status: input.status,
         inputTokens: input.inputTokens ?? null,
         outputTokens: input.outputTokens ?? null,
         durationMs: input.durationMs,
         errorCode: input.errorCode ?? null,
+        requestedCount: input.requested ?? null,
+        acceptedCount: input.accepted ?? null,
+        rejectedCount: input.rejected ?? null,
+        rejectionReasons: input.rejectionReasons ?? undefined,
+        note: input.note ?? null,
       },
     });
   }
@@ -108,13 +118,18 @@ export function createAiEnrichmentService(deps: {
         where: { id: documentId },
         include: { pages: { orderBy: { pageNumber: 'asc' } } },
       });
-      const skipped = (targets: FieldKey[] = []): AiEnrichmentResult => ({ status: 'skipped', targets, accepted: 0, rejected: 0 });
+      // Every run leaves a row, so a reviewer can see why AI added nothing. The note never includes document text.
+      const skip = async (note: string, targets: FieldKey[] = []): Promise<AiEnrichmentResult> => {
+        await logCall({ projectId: doc.projectId, documentId, status: 'skipped', durationMs: 0, requested: targets.length, accepted: 0, rejected: 0, note });
+        return { status: 'skipped', targets, accepted: 0, rejected: 0 };
+      };
 
+      if (!provider) return skip('No Gemini API key is set on the server');
       const mode = await modeFor(doc.projectId);
-      if (mode === 'disabled') return skipped();
+      if (mode === 'disabled') return skip('AI is off for this project or the server');
 
       const usable = doc.pages.filter((p) => p.text.trim().length > 0);
-      if (usable.length === 0) return skipped();
+      if (usable.length === 0) return skip('No page has readable text to send');
 
       const existing = await db.extractedField.findMany({
         where: { documentId, validationStatus: { in: ['valid', 'unverified'] } },
@@ -125,7 +140,7 @@ export function createAiEnrichmentService(deps: {
         documentType: doc.documentType ?? 'unknown',
         presentKeys: new Set(existing.map((f) => f.fieldKey)),
       });
-      if (targets.length === 0 || !provider) return skipped(targets);
+      if (targets.length === 0) return skip('The rules already found every field this mode asks for', targets);
 
       const pages = usable.map((p) => ({ pageNumber: p.pageNumber, text: p.text }));
       const started = Date.now();
@@ -134,7 +149,7 @@ export function createAiEnrichmentService(deps: {
 
       if (!result.ok) {
         const status = STATUS_FOR[result.errorCode];
-        await logCall({ projectId: doc.projectId, documentId, status, errorCode: result.errorCode, durationMs });
+        await logCall({ projectId: doc.projectId, documentId, status, errorCode: result.errorCode, durationMs, requested: targets.length, accepted: 0, rejected: 0, note: 'The model call failed. Rule-based values are unchanged' });
         logger.warn('ai_extraction_unavailable', { documentId, errorCode: result.errorCode });
         // The deterministic result stands. An AI failure never removes or changes a rule-based value.
         return { status, targets, accepted: 0, rejected: 0 };
@@ -170,6 +185,8 @@ export function createAiEnrichmentService(deps: {
         }),
       });
 
+      // Counts of rejections by reason only. Never the rejected text.
+      const reasons = verification.rejected.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.reason]: (acc[r.reason] ?? 0) + 1 }), {});
       await logCall({
         projectId: doc.projectId,
         documentId,
@@ -177,9 +194,11 @@ export function createAiEnrichmentService(deps: {
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         durationMs,
+        requested: targets.length,
+        accepted: verification.accepted.length,
+        rejected: verification.rejected.length,
+        rejectionReasons: reasons,
       });
-      // Log counts of rejections by reason only. Never the rejected text.
-      const reasons = verification.rejected.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.reason]: (acc[r.reason] ?? 0) + 1 }), {});
       logger.info('ai_extraction_completed', { documentId, accepted: verification.accepted.length, rejected: verification.rejected.length, reasons });
       await conflicts.recomputeProject(doc.projectId);
       return { status: 'succeeded', targets, accepted: verification.accepted.length, rejected: verification.rejected.length };

@@ -58,6 +58,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
   }
   const p = project.data;
   const documentList = documents.data ?? [];
+  const ruleValueCounts: Record<string, number> = {};
+  for (const f of fields.data ?? []) {
+    if (f.method !== 'ai') ruleValueCounts[f.documentId] = (ruleValueCounts[f.documentId] ?? 0) + 1;
+  }
 
   return (
     <div className="space-y-6">
@@ -118,7 +122,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ projec
           />
         )}
         {tab === 'documents' && (
-          <DocumentsPanel projectId={projectId} documents={documentList} onPreview={(id) => { openSource(id); }} />
+          <DocumentsPanel
+            projectId={projectId}
+            documents={documentList}
+            ruleValues={ruleValueCounts}
+            onPreview={(id) => { openSource(id); }}
+          />
         )}
         {tab === 'fields' && <FieldsPanel fields={fields.data ?? []} documents={documentList} onOpenSource={openSource} />}
         {tab === 'flags' && <FlagsPanel projectId={projectId} onOpenSource={openSource} />}

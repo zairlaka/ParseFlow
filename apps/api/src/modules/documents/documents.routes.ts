@@ -86,6 +86,12 @@ export function documentsRouter(service: DocumentsService, opts: DocumentsRouter
     res.status(accepted > 0 ? 201 : 422).json({ data: results, summary: { accepted, total: results.length } });
   });
 
+  // Declared before /:documentId so that "ai-runs" is not read as a document id.
+  router.get('/ai-runs', async (req, res) => {
+    const { projectId } = paramsOf(req);
+    res.json({ data: await service.latestAiRuns(principalOf(req), projectId) });
+  });
+
   router.get('/:documentId', async (req, res) => {
     const { projectId, documentId } = paramsOf(req);
     res.json({ data: await service.get(principalOf(req), projectId, documentId) });

@@ -74,18 +74,42 @@ describe('AI enrichment', () => {
 
   const CONTRACT_TEXT = 'CONSTRUCTION CONTRACT\nContract sum: USD 250,000.00\nEffective date: 01/03/2026\nWorks are expected to finish by 30 November 2026.';
 
-  it('does nothing when AI is disabled: no provider call and no log row', async () => {
+  it('does nothing when AI is disabled: no provider call, and the log says why', async () => {
     const docId = await addDocument('contract.pdf', CONTRACT_TEXT);
     const provider = fakeProvider({ ok: true, fields: [], inputTokens: null, outputTokens: null });
     const r = await aiFor(provider, { enabled: false }).enrichDocument(docId);
     expect(r.status).toBe('skipped');
     expect(provider.extractFields.mock.calls).toHaveLength(0);
-    expect(await db.aiProcessingLog.count()).toBe(0);
+    const [row] = await db.aiProcessingLog.findMany({ where: { documentId: docId } });
+    expect(row?.status).toBe('skipped');
+    expect(row?.note).toMatch(/AI is off/);
+    expect(row?.requestedCount).toBe(0);
   });
 
-  it('does nothing without a provider, which is the case when no key is configured', async () => {
+  it('without a provider, records a skipped run that names the missing key, and makes no call', async () => {
     const docId = await addDocument('contract.pdf', CONTRACT_TEXT);
     expect((await aiFor(null).enrichDocument(docId)).status).toBe('skipped');
+    const [row] = await db.aiProcessingLog.findMany({ where: { documentId: docId } });
+    expect(row?.note).toMatch(/No Gemini API key/);
+    expect(row?.provider).toBe('none');
+  });
+
+  it('records what a call asked for, what it kept and what it rejected, and why', async () => {
+    // contractor_name is missing from the page, so the rules leave it open and the model is asked for it.
+    // (contract_value is never requested: it depends on main contract versus subcontract, so it stays with the rules.)
+    const docId = await addDocument('contract.pdf', 'CONSTRUCTION CONTRACT\nProject: Harbourview Commercial Tower\nEffective date: 01/03/2026\nCompletion date: 30 November 2026');
+    const provider = fakeProvider({
+      ok: true,
+      fields: [{ fieldKey: 'contractor_name', value: 'Northgate Builders Limited', page: 1, evidence: 'Contractor: Northgate Builders Limited', confidence: 0.9 }],
+      inputTokens: 10,
+      outputTokens: 5,
+    });
+    await aiFor(provider).enrichDocument(docId);
+    const [row] = await db.aiProcessingLog.findMany({ where: { documentId: docId, status: 'succeeded' } });
+    expect(row?.requestedCount).toBe(1);
+    expect(row?.acceptedCount).toBe(0);
+    expect(row?.rejectedCount).toBe(1);
+    expect(row?.rejectionReasons).toEqual({ evidence_not_on_page: 1 });
   });
 
   it('in fallback mode asks only for required fields that rules did not find, and never for subject-scoped ones', async () => {
