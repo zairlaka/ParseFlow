@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AiSettingsForm } from '@/components/settings/ai-settings-form';
+import type { SettingsView } from '@parseflow/shared';
 import { getSettings, settingsQueryKey } from '@/lib/queries';
 
 export default function SettingsPage() {
@@ -34,6 +35,7 @@ export default function SettingsPage() {
             </CardHeader>
             <CardContent>
               <dl className="grid gap-3 text-sm">
+                <Row label="AI extraction" value={aiStatus(settings.data)} />
                 <Row label="Text recognition (OCR)" value={settings.data.ocr.ocrEnabled ? `On, using ${settings.data.ocr.backend}` : 'Off'} />
                 <Row label="Scanned pages" value="Read by OCR only where the text layer is missing or unreadable" />
                 <Row label="Job processing" value={settings.data.processing.mode === 'bullmq' ? 'Redis queue with a separate worker' : 'In the API process, one job at a time'} />
@@ -47,6 +49,13 @@ export default function SettingsPage() {
       )}
     </div>
   );
+}
+
+/** What the AI switch means right now, given whether the server has a key and what is switched on. */
+export function aiStatus(s: SettingsView): string {
+  if (!s.aiConfigured) return 'Unavailable: no Gemini API key on the server';
+  if (!s.ai.enabled || s.ai.mode === 'disabled') return 'Off. Rules only';
+  return `On, ${s.ai.mode === 'enhanced' ? 'enhanced' : 'fallback'} mode`;
 }
 
 function Row({ label, value }: { label: string; value: string }) {

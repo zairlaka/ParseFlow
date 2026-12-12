@@ -60,8 +60,11 @@ describe('settings API', () => {
     await t.close();
   });
 
-  it('never returns secrets in the settings view', async () => {
+  it('reports the key as unavailable, with the switch off, and never returns secrets', async () => {
     const res = await request(t.app).get('/api/settings').expect(200);
+    expect(res.body.data.aiConfigured).toBe(false);
+    expect(res.body.data.ai.enabled).toBe(false);
+    expect(res.body.data.aiUnavailableReason).toMatch(/GEMINI/);
     expect(JSON.stringify(res.body)).not.toMatch(/apiKey|GEMINI_API_KEY=|secret/i);
   });
 
@@ -82,13 +85,13 @@ describe('settings API', () => {
     }
   });
 
-  it('lets the AI switch be turned on without any key check', async () => {
+  it('refuses to turn AI on when no key is set, even for an admin', async () => {
     const res = await request(t.app)
       .patch('/api/settings/ai')
       .set('Authorization', `Bearer ${TEST_ADMIN_TOKEN}`)
       .send({ enabled: true })
-      .expect(200);
-    expect(res.body.data.ai.enabled).toBe(true);
+      .expect(503);
+    expect(res.body.error.message).toMatch(/no Gemini API key/);
   });
 
   it('lets an admin change the non-secret AI mode and records an audit event', async () => {

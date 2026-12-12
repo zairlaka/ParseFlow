@@ -8,9 +8,18 @@ import { AiSettingsForm, READ_ONLY_MESSAGE } from './ai-settings-form';
 const settings: SettingsView = {
   storageProvider: 'local',
   ai: { enabled: false, mode: 'disabled', model: 'gemini-2.5-flash', fallbackOnTimeout: true },
+  aiConfigured: true,
+  aiUnavailableReason: null,
   aiEditable: true,
   ocr: { provider: 'liteparse', model: 'tesseract', backend: 'tesseract', ocrEnabled: true },
   processing: { mode: 'sequential', maxFileSizeMb: 25, maxFilesPerUpload: 10 },
+};
+
+const noKey: SettingsView = {
+  ...settings,
+  aiConfigured: false,
+  aiUnavailableReason: 'No Gemini API key is set on the server (GEMINI_API_KEY), so AI extraction cannot run.',
+  ai: { ...settings.ai, enabled: true, mode: 'fallback' },
 };
 
 const readOnly: SettingsView = { ...settings, aiEditable: false };
@@ -60,6 +69,14 @@ describe('AiSettingsForm', () => {
     expect(typeof init.body).toBe('string');
     expect(JSON.parse(init.body as string)).toEqual({ enabled: true, mode: 'fallback', fallbackOnTimeout: true });
     expect(await screen.findByText('AI settings saved.')).toBeInTheDocument();
+  });
+
+  it('unchecks and disables the switch, and says why, when no key is set', () => {
+    renderForm(noKey);
+    const box = screen.getByRole('checkbox', { name: /use ai extraction/i });
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('No Gemini API key');
   });
 
   it('shows the settings as read-only, with the reason, when the server has no admin token', () => {

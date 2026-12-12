@@ -17,7 +17,9 @@ export const READ_ONLY_MESSAGE =
 
 export function AiSettingsForm({ settings }: Props) {
   const queryClient = useQueryClient();
-  const [enabled, setEnabled] = useState(settings.ai.enabled);
+  // Without a key the switch is off, whatever was stored, and it cannot be turned on.
+  const keyAvailable = settings.aiConfigured;
+  const [enabled, setEnabled] = useState(keyAvailable && settings.ai.enabled);
   const [mode, setMode] = useState(settings.ai.mode);
   const [fallbackOnTimeout, setFallbackOnTimeout] = useState(settings.ai.fallbackOnTimeout);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -48,6 +50,11 @@ export function AiSettingsForm({ settings }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!keyAvailable && (
+          <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
+            {settings.aiUnavailableReason ?? 'No Gemini API key is set on the server, so AI extraction cannot run.'}
+          </p>
+        )}
         {!editable && (
           <p role="status" className="rounded border border-border bg-muted px-3 py-2 text-sm">
             {READ_ONLY_MESSAGE}
@@ -66,8 +73,8 @@ export function AiSettingsForm({ settings }: Props) {
             <input
               type="checkbox"
               className="mt-1"
-              checked={enabled}
-              disabled={!editable || save.isPending}
+              checked={keyAvailable && enabled}
+              disabled={!editable || !keyAvailable || save.isPending}
               onChange={(e) => {
                 setEnabled(e.target.checked);
               }}
