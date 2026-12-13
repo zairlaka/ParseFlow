@@ -34,12 +34,12 @@ export async function resolveOcrBackend(preferred: 'ocria-nano' | 'tesseract', o
   if (await tesseractAvailable()) {
     const warning =
       preferred === 'ocria-nano'
-        ? 'OCRia-nano is not installed, so Tesseract was used. Run "npx lit models pull ocria-nano" for the preferred engine.'
+        ? 'OCRia-nano is not installed, so Tesseract was used.'
         : null;
     return { backend: 'tesseract', warning };
   }
   return {
     backend: 'none',
-    warning: 'No OCR engine is available. Install OCRia-nano (npx lit models pull ocria-nano) or Tesseract.',
+    warning: 'No OCR engine is available. Install oreonano or Tesseract.',
   };
 }
