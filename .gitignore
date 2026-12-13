@@ -15,3 +15,7 @@ storage-local/
 apps/api/src/generated/
 apps/api/test/.tmp-uploads/
 apps/web/tsconfig.tsbuildinfo
+
+# Design notes kept out of the repository
+docs/INTERVIEW_WRITEUP.md
+docs/SYSTEM_DESIGN.md
