@@ -9,8 +9,8 @@ export function describeAiRun(run: AiRun | undefined, ruleValues: number): { tex
     return { text: `${rules} AI not run: ${run.note ?? 'no reason recorded'}.`, tone: 'neutral' };
   }
   if (run.status === 'succeeded') {
-    // Runs from before outcomes were stored have no counts. Say so, rather than reading them as "nothing requested".
-    if (run.requested === null) return { text: `${rules} AI ran. Its outcome was not recorded.`, tone: 'neutral' };
+    // Runs from before outcomes were stored have no counts. Say what is known, and how to get the detail.
+    if (run.requested === null) return { text: `${rules} AI ran before run details were kept. Reprocess the file to see what it added.`, tone: 'neutral' };
     const requested = run.requested;
     const accepted = run.accepted ?? 0;
     const rejected = run.rejected ?? 0;
