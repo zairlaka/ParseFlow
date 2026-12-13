@@ -271,7 +271,7 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       // Reprocessing replaces extracted fields. Refused while reviewer corrections exist, so they are never detached.
       const corrections = await db.fieldCorrection.count({ where: { extractedField: { documentId } } });
       if (corrections > 0) {
-        throw errors.conflict('This document has reviewer corrections, so it cannot be reprocessed in place. Export the corrections first.');
+        throw errors.conflict('Reprocessing is not available for this file because reviewer corrections depend on its current values. Its findings and corrections are unchanged.');
       }
       const job = await db.processingJob.create({
         data: { documentId, idempotencyKey: `${documentId}:reprocess:${randomUUID()}`, status: 'queued' },

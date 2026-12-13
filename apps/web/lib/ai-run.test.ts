@@ -38,7 +38,7 @@ describe('describeAiRun', () => {
 
   it('does not invent a result for runs recorded before outcomes were stored', () => {
     const d = describeAiRun(run({ requested: null, accepted: null, rejected: null }), 3);
-    expect(d.text).toBe('Rules: 3 values. AI ran before run details were kept. Reprocess the file to see what it added.');
+    expect(d.text).toBe('Rules: 3 values. AI ran before run details were kept, so what it added is not known.');
   });
 
   it('states that rule values are unchanged after a failed call', () => {
