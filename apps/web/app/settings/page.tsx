@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AiSettingsForm } from '@/components/settings/ai-settings-form';
+import { DataAdminCard } from '@/components/settings/data-admin-card';
 import type { SettingsView } from '@parseflow/shared';
 import { getSettings, settingsQueryKey } from '@/lib/queries';
 
@@ -27,6 +28,7 @@ export default function SettingsPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
             <AiSettingsForm key={JSON.stringify(settings.data.ai)} settings={settings.data} />
+            <DataAdminCard />
           </div>
           <Card>
             <CardHeader>

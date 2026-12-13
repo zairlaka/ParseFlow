@@ -265,3 +265,18 @@ export const ApiErrorSchema = z.object({
   }),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** Data administration: reset and sample loading. Available only when the server sets ALLOW_DATA_ADMIN=true. */
+export const DataAdminStatusSchema = z.object({
+  enabled: z.boolean(),
+  projects: z.number().int().nonnegative(),
+  documents: z.number().int().nonnegative(),
+  sampleFiles: z.number().int().nonnegative(),
+  sampleProjectExists: z.boolean(),
+});
+export type DataAdminStatus = z.infer<typeof DataAdminStatusSchema>;
+
+/** The user must type the exact phrase, so a stray click cannot wipe the data. */
+export const DataAdminConfirmSchema = z.object({ confirm: z.string() });
+export const DATA_RESET_PHRASE = 'RESET';
+export const DATA_SEED_PHRASE = 'LOAD SAMPLES';

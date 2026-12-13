@@ -15,7 +15,7 @@ import {
   FlagListSchema,
   NoteSchema,
 } from './schemas';
-import { AiRunSchema, DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
+import { AiRunSchema, DataAdminStatusSchema, DocumentPageSchema, DocumentSchema } from '@parseflow/shared';
 import type { ChangeFlagStatus, FlagStatus } from '@parseflow/shared';
 
 export const projectsQueryKey = ['projects'] as const;
@@ -34,6 +34,23 @@ export type AiModeChoice = 'disabled' | 'fallback' | 'enhanced' | null;
 export const listProjects = () => apiRequest('/api/projects', z.array(ProjectSchema));
 export const getProject = (id: string) => apiRequest(`/api/projects/${id}`, ProjectSchema);
 export const getSettings = () => apiRequest('/api/settings', SettingsViewSchema);
+
+export const dataAdminKey = ['data-admin'] as const;
+export const ResetResultSchema = z.object({
+  projectsDeleted: z.number(),
+  documentsDeleted: z.number(),
+  filesDeleted: z.number(),
+  filesFailed: z.number(),
+});
+export const SeedResultSchema = z.object({
+  projectId: z.string(),
+  uploaded: z.number(),
+  duplicates: z.number(),
+  rejected: z.number(),
+});
+export const getDataAdminStatus = () => apiRequest('/api/data-admin/status', DataAdminStatusSchema);
+export const resetDatabase = (confirm: string) => apiRequest('/api/data-admin/reset', ResetResultSchema, { method: 'POST', body: { confirm } });
+export const loadSampleProject = (confirm: string) => apiRequest('/api/data-admin/seed', SeedResultSchema, { method: 'POST', body: { confirm } });
 export const listDocuments = (id: string) => apiRequest(`/api/projects/${id}/documents`, DocumentListSchema);
 export const listAiRuns = (id: string) => apiRequest(`/api/projects/${id}/documents/ai-runs`, z.array(AiRunSchema));
 export const listFields = (id: string) => apiRequest(`/api/projects/${id}/fields`, z.array(FieldRowSchema));

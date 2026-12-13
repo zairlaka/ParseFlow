@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 // Environment is validated once at startup. Invalid configuration stops the
@@ -50,6 +51,13 @@ const EnvSchema = z
 
     REDIS_URL: optionalString,
 
+    /** Enables the Settings actions that reset the database and load the sample project. Off unless set. */
+    ALLOW_DATA_ADMIN: z
+      .enum(['true', 'false', '1', '0', ''])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+    SAMPLES_PATH: optionalString,
+
     RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(60),
   })
   .superRefine((env, ctx) => {
@@ -94,6 +102,7 @@ export interface AppConfig {
   ocr: { provider: 'liteparse' | 'basic' | 'none'; model: 'ocria-nano' | 'tesseract'; enabled: boolean };
   redisUrl?: string;
   rateLimitPerMinute: number;
+  dataAdmin: { enabled: boolean; samplesPath: string };
 }
 
 export class ConfigError extends Error {
@@ -145,5 +154,10 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     ocr: { provider: env.OCR_PROVIDER, model: env.OCR_MODEL, enabled: env.OCR_ENABLED },
     ...(env.REDIS_URL ? { redisUrl: env.REDIS_URL } : {}),
     rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
+    dataAdmin: {
+      enabled: env.ALLOW_DATA_ADMIN,
+      // Defaults to the repository's samples folder, resolved from this file so it works from src and from dist.
+      samplesPath: env.SAMPLES_PATH ?? fileURLToPath(new URL('../../../../samples/documents', import.meta.url)),
+    },
   };
 }

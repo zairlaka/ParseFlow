@@ -6,6 +6,7 @@ import { createDb, type Db } from './db/client.js';
 import { createAuditService } from './modules/audit/audit.service.js';
 import { createProjectsService } from './modules/projects/projects.service.js';
 import { createSettingsService } from './modules/settings/settings.service.js';
+import { createDataAdminService } from './modules/data-admin/data-admin.service.js';
 import { createDocumentsService } from './modules/documents/documents.service.js';
 import { createLocalStorageProvider } from './modules/storage/local.storage.js';
 import { createS3StorageProvider } from './modules/storage/s3.storage.js';
@@ -147,27 +148,39 @@ export function buildServices(
   pipelineRef.current = pipeline;
   const uploadTmpDir = ensureUploadTmpDir();
 
+  const projectsService = createProjectsService({ db, audit });
+  const documentsService = createDocumentsService({
+    db,
+    storage,
+    queue,
+    audit,
+    logger,
+    maxBytes: config.uploads.maxBytes,
+    maxFiles: config.uploads.maxFiles,
+  });
   return {
     db,
     storage,
     queue,
     pipeline,
     uploadTmpDir,
-    projects: createProjectsService({ db, audit }),
+    projects: projectsService,
     settings,
+    dataAdmin: createDataAdminService({
+      db,
+      storage,
+      projects: projectsService,
+      documents: documentsService,
+      maxFiles: config.uploads.maxFiles,
+      enabled: config.dataAdmin.enabled,
+      samplesPath: config.dataAdmin.samplesPath,
+      logger,
+    }),
     extraction,
     conflicts,
     ai,
     review,
     exporter,
-    documents: createDocumentsService({
-      db,
-      storage,
-      queue,
-      audit,
-      logger,
-      maxBytes: config.uploads.maxBytes,
-      maxFiles: config.uploads.maxFiles,
-    }),
+    documents: documentsService,
   };
 }

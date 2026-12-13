@@ -8,6 +8,8 @@ import { errorHandler, notFoundHandler } from './common/http.js';
 import { principalMiddleware } from './modules/access/principal.middleware.js';
 import { projectsRouter } from './modules/projects/projects.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
+import { dataAdminRouter } from './modules/data-admin/data-admin.routes.js';
+import type { DataAdminService } from './modules/data-admin/data-admin.service.js';
 import { documentsRouter } from './modules/documents/documents.routes.js';
 import { reviewRouter } from './modules/review/review.routes.js';
 import type { ReviewService } from './modules/review/review.service.js';
@@ -27,6 +29,7 @@ export interface AppServices {
   uploadTmpDir: string;
   review: ReviewService;
   exporter: ExportService;
+  dataAdmin: DataAdminService;
 }
 
 export interface AppDeps {
@@ -83,6 +86,7 @@ export function createApp(deps: AppDeps): Express {
     }),
   );
   app.use('/api/settings', sensitiveLimiter, settingsRouter(services.settings));
+  app.use('/api/data-admin', sensitiveLimiter, dataAdminRouter(services.dataAdmin));
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));
