@@ -16,6 +16,15 @@ describe('statusGroup', () => {
 });
 
 describe('buildProjectStats', () => {
+  it('counts deferred findings as still needing a decision, and reports them separately', () => {
+    const stats = buildProjectStats({ id: 'p', name: 'P' }, [], [flag('open', 'high'), flag('deferred', 'low'), flag('resolved', 'low')], 0);
+    expect(stats.open).toBe(2);
+    expect(stats.deferred).toBe(1);
+    expect(stats.resolved).toBe(1);
+    expect(stats.openBySeverity).toEqual({ low: 1, medium: 0, high: 1, critical: 0 });
+    expect(reviewedShare(stats)).toBeCloseTo(1 / 3);
+  });
+
   it('counts documents by group, open and resolved findings by severity, and values', () => {
     const stats = buildProjectStats(
       { id: 'p1', name: 'Harbourview' },

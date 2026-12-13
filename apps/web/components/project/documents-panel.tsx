@@ -14,6 +14,7 @@ import { describeAiRun } from '@/lib/ai-run';
 import { DOCUMENT_STATUS_LABEL, DOCUMENT_STATUS_TONE } from '@/lib/labels';
 import { ACCEPTED_EXTENSIONS, splitByExtension, uploadDocuments } from '@/lib/upload';
 import { fieldLabel } from '@parseflow/shared';
+import { ReprocessDialog } from './reprocess-dialog';
 import type { UploadItem } from '@/lib/schemas';
 
 interface Props {
@@ -53,6 +54,7 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview, on
   const [progress, setProgress] = useState<number | null>(null);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lockedFile, setLockedFile] = useState<Document | null>(null);
 
   const reprocess = useMutation({
     mutationFn: (documentId: string) => reprocessDocument(projectId, documentId),
@@ -249,17 +251,15 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview, on
                         <Button asChild variant="ghost" size="sm">
                           <a href={documentFileUrl(projectId, d.id, false)}>Download</a>
                         </Button>
-                        {d.reviewerCorrections > 0 && (
-                          <span className="self-center pr-1 text-xs text-muted-foreground">
-                            Corrected: reprocess locked
-                          </span>
-                        )}
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing' || d.reviewerCorrections > 0}
-                          title={d.reviewerCorrections > 0 ? 'Reviewer corrections depend on this file\'s current values, so it cannot be reprocessed.' : undefined}
+                          disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing'}
                           onClick={() => {
+                            if (d.reviewerCorrections > 0) {
+                              setLockedFile(d);
+                              return;
+                            }
                             reprocess.mutate(d.id);
                           }}
                         >
@@ -274,6 +274,14 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview, on
           </div>
         )}
       </section>
+      {lockedFile && (
+        <ReprocessDialog
+          fileName={lockedFile.originalFilename}
+          corrections={lockedFile.reviewerCorrections}
+          onClose={() => { setLockedFile(null); }}
+          onShowFindings={() => { onShowFindings(lockedFile.id); }}
+        />
+      )}
     </div>
   );
 }

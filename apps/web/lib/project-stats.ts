@@ -29,7 +29,10 @@ export interface ProjectStats {
   name: string;
   documents: number;
   statusCounts: Record<StatusGroup, number>;
+  /** Findings still needing a decision: open, plus deferred (waiting, so not yet decided). */
   open: number;
+  /** The part of `open` that a reviewer has deferred while information is awaited. */
+  deferred: number;
   resolved: number;
   openBySeverity: Record<Severity, number>;
   values: number;
@@ -52,14 +55,17 @@ export function buildProjectStats(
 
   const openBySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, 0])) as Record<Severity, number>;
   let open = 0;
+  let deferred = 0;
   let resolved = 0;
   for (const f of flags) {
-    if (f.status === 'open') {
-      open += 1;
-      openBySeverity[f.severity] += 1;
-    } else {
+    if (f.status === 'resolved') {
       resolved += 1;
+      continue;
     }
+    // Deferred still needs a decision, so it counts with the open findings, as the server does for document status.
+    open += 1;
+    if (f.status === 'deferred') deferred += 1;
+    openBySeverity[f.severity] += 1;
   }
 
   return {
@@ -68,6 +74,7 @@ export function buildProjectStats(
     documents: documents.length,
     statusCounts,
     open,
+    deferred,
     resolved,
     openBySeverity,
     values: valueCount,
@@ -85,15 +92,17 @@ export function sumStats(rows: ProjectStats[]) {
   const openBySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, 0])) as Record<Severity, number>;
   let documents = 0;
   let open = 0;
+  let deferred = 0;
   let resolved = 0;
   let values = 0;
   for (const r of rows) {
     documents += r.documents;
     open += r.open;
+    deferred += r.deferred;
     resolved += r.resolved;
     values += r.values;
     for (const g of Object.keys(statusCounts) as StatusGroup[]) statusCounts[g] += r.statusCounts[g];
     for (const s of SEVERITIES) openBySeverity[s] += r.openBySeverity[s];
   }
-  return { documents, open, resolved, values, statusCounts, openBySeverity };
+  return { documents, open, deferred, resolved, values, statusCounts, openBySeverity };
 }

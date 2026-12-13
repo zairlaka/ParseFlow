@@ -127,6 +127,12 @@ export function FlagsPanel({ projectId, documents, initialDocumentId = null, onO
           </label>
         </div>
 
+        {status === 'deferred' && (
+          <p className="rounded border border-border bg-muted p-3 text-sm">
+            <span className="font-medium">Deferred</span> means the reviewer is waiting for information before deciding, for example a revised
+            schedule. It still needs a decision, so its file stays in review, and it is not counted as reviewed. Reopen returns it to the open list.
+          </p>
+        )}
         {activeFile && (
           <p className="text-sm text-muted-foreground">
             Showing findings for <span className="font-medium text-foreground">{activeFile}</span>.{' '}
@@ -161,7 +167,7 @@ export function FlagsPanel({ projectId, documents, initialDocumentId = null, onO
                 <Badge tone={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
                 <span className="text-sm font-medium">{FLAG_TYPE_LABELS[f.type]}</span>
                 <span className="text-xs text-muted-foreground">{f.fieldKey.replace(/_/g, ' ')}</span>
-                {f.status === 'deferred' && <Badge tone="warning">Deferred</Badge>}
+                {f.status === 'deferred' && <Badge tone="warning" title="Waiting for information. Still needs a decision.">Deferred</Badge>}
                 {f.status === 'resolved' && <Badge tone="success">Resolved</Badge>}
               </div>
               <p className="mt-2 text-sm">{f.reason}</p>
