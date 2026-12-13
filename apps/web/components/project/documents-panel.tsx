@@ -249,10 +249,16 @@ export function DocumentsPanel({ projectId, documents, ruleValues, onPreview, on
                         <Button asChild variant="ghost" size="sm">
                           <a href={documentFileUrl(projectId, d.id, false)}>Download</a>
                         </Button>
+                        {d.reviewerCorrections > 0 && (
+                          <span className="self-center pr-1 text-xs text-muted-foreground">
+                            Corrected: reprocess locked
+                          </span>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing'}
+                          disabled={reprocess.isPending || d.status === 'queued' || d.status === 'processing' || d.reviewerCorrections > 0}
+                          title={d.reviewerCorrections > 0 ? 'Reviewer corrections depend on this file\'s current values, so it cannot be reprocessed.' : undefined}
                           onClick={() => {
                             reprocess.mutate(d.id);
                           }}

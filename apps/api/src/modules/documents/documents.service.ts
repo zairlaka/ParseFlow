@@ -46,7 +46,7 @@ export interface DocumentsServiceDeps {
   maxFiles: number;
 }
 
-export function toDocumentDto(row: DocumentRow): DocumentDto {
+export function toDocumentDto(row: DocumentRow, reviewerCorrections = 0): DocumentDto {
   const type = row.documentType && DocumentTypeSchema.safeParse(row.documentType);
   const status = DocumentStatusSchema.safeParse(row.status);
   return {
@@ -63,6 +63,7 @@ export function toDocumentDto(row: DocumentRow): DocumentDto {
     parserName: row.parserName,
     ocrEngine: row.ocrEngine,
     errorMessage: row.errorMessage,
+    reviewerCorrections,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -90,6 +91,17 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
   async function assertProject(projectId: string): Promise<void> {
     const exists = await db.project.findUnique({ where: { id: projectId }, select: { id: true } });
     if (!exists) throw errors.notFound('Project');
+  }
+
+  /** Reviewer corrections per document, counted from the stored corrections. */
+  async function correctionCounts(projectId: string, documentId?: string): Promise<Map<string, number>> {
+    const rows = await db.fieldCorrection.findMany({
+      where: { extractedField: { document: { projectId, ...(documentId ? { id: documentId } : {}) } } },
+      select: { extractedField: { select: { documentId: true } } },
+    });
+    const counts = new Map<string, number>();
+    for (const r of rows) counts.set(r.extractedField.documentId, (counts.get(r.extractedField.documentId) ?? 0) + 1);
+    return counts;
   }
 
   async function loadDocument(projectId: string, documentId: string): Promise<DocumentRow> {
@@ -229,12 +241,14 @@ export function createDocumentsService(deps: DocumentsServiceDeps): DocumentsSer
       assertCanRead(p);
       await assertProject(projectId);
       const rows = await db.document.findMany({ where: { projectId }, orderBy: { createdAt: 'desc' } });
-      return rows.map(toDocumentDto);
+      const counts = await correctionCounts(projectId);
+      return rows.map((r) => toDocumentDto(r, counts.get(r.id) ?? 0));
     },
 
     async get(p, projectId, documentId) {
       assertCanRead(p);
-      return toDocumentDto(await loadDocument(projectId, documentId));
+      const row = await loadDocument(projectId, documentId);
+      return toDocumentDto(row, (await correctionCounts(projectId, documentId)).get(documentId) ?? 0);
     },
 
     async pages(p, projectId, documentId) {

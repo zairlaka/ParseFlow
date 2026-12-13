@@ -25,6 +25,7 @@ function documentOf(overrides: Partial<Document>): Document {
     parserName: 'pdfjs',
     ocrEngine: null,
     errorMessage: null,
+    reviewerCorrections: 0,
     createdAt: '2026-12-12T09:00:00.000Z',
     updatedAt: '2026-12-12T09:00:00.000Z',
     ...overrides,

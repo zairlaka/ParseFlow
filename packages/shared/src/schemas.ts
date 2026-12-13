@@ -110,6 +110,8 @@ export const DocumentSchema = z.object({
   parserName: z.string().nullable(),
   ocrEngine: z.string().nullable(),
   errorMessage: z.string().nullable(),
+  /** Reviewer corrections on this file's values. While above zero, the file cannot be reprocessed. */
+  reviewerCorrections: z.number().int().nonnegative(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

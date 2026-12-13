@@ -184,6 +184,19 @@ describe('review, corrections and exports', () => {
     expect(res.body.error.message).toMatch(/corrections/);
   });
 
+  it('reports the number of corrections on each document, so the list can lock reprocessing before the click', async () => {
+    const field = await t.db.extractedField.findFirstOrThrow({ where: { documentId: changeId, fieldKey: 'contract_value' } });
+    await request(t.app)
+      .post(`${base()}/flags/${flagId}/resolve`)
+      .send({ note: 'Checked.', correction: { extractedFieldId: field.id, correctedValue: 'USD 262,500.00' } })
+      .expect(200);
+    const list = (await request(t.app).get(`${base()}/documents`).set(admin).expect(200)).body as { data: { id: string; reviewerCorrections: number }[] };
+    expect(list.data.find((d) => d.id === changeId)?.reviewerCorrections).toBe(1);
+    expect(list.data.find((d) => d.id === contractId)?.reviewerCorrections).toBe(0);
+    const one = await request(t.app).get(`${base()}/documents/${changeId}`).set(admin).expect(200);
+    expect(one.body.data.reviewerCorrections).toBe(1);
+  });
+
   it('queues a reprocess for a document without corrections', async () => {
     t.queue.enqueued.length = 0;
     const res = await request(t.app).post(`${base()}/documents/${changeId}/reprocess`).set(admin).expect(202);
